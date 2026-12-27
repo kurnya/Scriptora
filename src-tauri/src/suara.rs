@@ -20,6 +20,70 @@ fn entri() -> Result<keyring::Entry, String> {
     keyring::Entry::new_with_target("PembacaBab", "PembacaBab", "gemini").map_err(|e| format!("Penyimpanan key tidak tersedia: {e}"))
 }
 
+fn entri_groq() -> Result<keyring::Entry, String> {
+    keyring::Entry::new_with_target("PembacaBabGroq", "PembacaBab", "groq").map_err(|e| format!("Penyimpanan key tidak tersedia: {e}"))
+}
+
+/// Satu key per baris; kosong berarti belum diisi.
+pub fn daftar_groq() -> Result<Vec<String>, String> {
+    match entri_groq()?.get_password() {
+        Ok(s) => Ok(s.split_whitespace().map(String::from).collect()),
+        Err(keyring::Error::NoEntry) => Ok(Vec::new()),
+        Err(e) => Err(format!("Tidak bisa membaca API key Groq: {e}")),
+    }
+}
+
+fn tulis_groq(daftar: &[String]) -> Result<(), String> {
+    let e = entri_groq()?;
+    let hasil = if daftar.is_empty() {
+        match e.delete_credential() {
+            Err(keyring::Error::NoEntry) => Ok(()),
+            x => x,
+        }
+    } else {
+        e.set_password(&daftar.join("\n"))
+    };
+    hasil.map_err(|e| format!("Tidak bisa menyimpan API key Groq: {e}"))
+}
+
+/// 4 huruf terakhir saja yang boleh sampai ke tampilan.
+#[tauri::command(async)]
+pub fn kunci_groq() -> Result<Vec<String>, String> {
+    Ok(daftar_groq()?.iter().map(|k| k[k.len().saturating_sub(4)..].into()).collect())
+}
+
+#[tauri::command(async)]
+pub fn tambah_kunci_groq(kunci: String) -> Result<usize, String> {
+    let mut daftar = daftar_groq()?;
+    let baru = gabung(&mut daftar, &kunci)?;
+    tulis_groq(&daftar)?;
+    Ok(baru)
+}
+
+#[tauri::command(async)]
+pub fn hapus_kunci_groq(i: usize) -> Result<(), String> {
+    let mut daftar = daftar_groq()?;
+    if i < daftar.len() {
+        daftar.remove(i);
+    }
+    tulis_groq(&daftar)
+}
+
+/// Tambahkan key dari teks tempelan; mengembalikan jumlah yang benar-benar baru.
+fn gabung(daftar: &mut Vec<String>, teks: &str) -> Result<usize, String> {
+    let lama = daftar.len();
+    // hasil tempel sering membawa koma atau tanda kutip
+    for k in teks.split(|c: char| c.is_whitespace() || ",;\"'".contains(c)).filter(|k| !k.is_empty()) {
+        if k.len() < 20 || !k.is_ascii() {
+            return Err("Itu tidak seperti API key.".into());
+        }
+        if !daftar.iter().any(|d| d == k) {
+            daftar.push(k.into());
+        }
+    }
+    Ok(daftar.len() - lama)
+}
+
 pub fn daftar_kunci() -> Result<Vec<String>, String> {
     match entri()?.get_password() {
         Ok(s) => Ok(s.split_whitespace().map(String::from).collect()),
@@ -124,18 +188,9 @@ pub fn simpan_kamus(app: AppHandle, id: String, teks: String) -> Result<(), Stri
 #[tauri::command(async)]
 pub fn tambah_kunci(kunci: String) -> Result<usize, String> {
     let mut daftar = daftar_kunci()?;
-    let lama = daftar.len();
-    // hasil tempel sering membawa koma atau tanda kutip
-    for k in kunci.split(|c: char| c.is_whitespace() || ",;\"'".contains(c)).filter(|k| !k.is_empty()) {
-        if k.len() < 20 || !k.is_ascii() {
-            return Err("Itu tidak seperti API key.".into());
-        }
-        if !daftar.iter().any(|d| d == k) {
-            daftar.push(k.into());
-        }
-    }
+    let baru = gabung(&mut daftar, &kunci)?;
     tulis_kunci(&daftar)?;
-    Ok(daftar.len() - lama)
+    Ok(baru)
 }
 
 /// aksi: "naik", "hapus", atau "nama".

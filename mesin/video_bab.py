@@ -1,18 +1,22 @@
 """Video tegak 1080x1920: tiap layar berisi 1-2 paragraf, berganti saat suaranya selesai. Semua dirakit lokal."""
 import base64
 import bisect
+import collections
 import difflib
 import functools
 import hashlib
 import io
 import json
 import os
+import urllib.error
 import urllib.request
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
+import wave
 from pathlib import Path
 
 LEBAR, TINGGI, TEPI = 1080, 1920, 80
@@ -538,6 +542,136 @@ def kenali(mp3, dibatalkan):
     return [(s.text, s.t0 / 100, s.t1 / 100) for s in hasil]
 
 
+URL_GROQ = "https://api.groq.com/openai/v1/audio/transcriptions"
+MODEL_GROQ = ("whisper-large-v3-turbo", "whisper-large-v3")  # urutan pakai; limit Groq dihitung per model
+
+
+def _kirim_groq(kunci, model, audio, nama="bab.mp3", jenis="audio/mpeg"):
+    """Daftar kata dari Groq. Gagal HTTP dilempar sebagai urllib.error.HTTPError."""
+    batas = os.urandom(16).hex()
+    isian = [("model", model), ("language", "id"), ("response_format", "verbose_json"),
+             ("timestamp_granularities[]", "word")]
+    badan = "".join(f'--{batas}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n' for n, v in isian)
+    badan += f'--{batas}\r\nContent-Disposition: form-data; name="file"; filename="{nama}"\r\nContent-Type: {jenis}\r\n\r\n'
+    permintaan = urllib.request.Request(
+        URL_GROQ, badan.encode() + audio + f"\r\n--{batas}--\r\n".encode(),
+        # tanpa User-Agent sendiri, bawaan urllib ditolak Cloudflare di depan Groq
+        {"Authorization": f"Bearer {kunci}", "User-Agent": "Scriptora",
+         "Content-Type": f"multipart/form-data; boundary={batas}"})
+    with urllib.request.urlopen(permintaan, timeout=180) as r:
+        return json.load(r).get("words")
+
+
+def _sebab_groq(exc):
+    return {401: "API key ditolak", 403: "akses ditolak", 404: "model tidak tersedia",
+            429: "limit habis"}.get(exc.code, f"galat {exc.code}")
+
+
+def antrean_groq(kunci):
+    """[(key, model)]: model pertama di semua key dulu, baru model berikutnya."""
+    return [(k, m) for m in MODEL_GROQ for k in kunci]
+
+
+def kenali_groq(mp3, pilihan, log=print):
+    """Sama dengan kenali(), tapi di server Groq. `pilihan`: dari antrean_groq; yang habis dibuang dari daftar."""
+    audio = Path(mp3).read_bytes()
+    while pilihan:
+        kunci, model = pilihan[0]
+        try:
+            kata = _kirim_groq(kunci, model, audio)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (401, 403, 404, 429):
+                raise RuntimeError(_sebab_groq(exc))
+            log(f"Groq {model}, key \u2026{kunci[-4:]}: {_sebab_groq(exc)}.")
+            if exc.code == 429:  # hanya pasangan ini
+                pilihan.pop(0)
+            elif exc.code == 404:  # modelnya
+                pilihan[:] = [p for p in pilihan if p[1] != model]
+            else:  # key-nya
+                pilihan[:] = [p for p in pilihan if p[0] != kunci]
+            continue
+        if not kata:
+            raise RuntimeError("Groq tidak mengembalikan waktu per kata")
+        return [(k["word"], k["start"], k["end"]) for k in kata]
+    raise RuntimeError("semua key dan model Groq limit atau ditolak")
+
+
+def periksa_groq(kunci):
+    """Coba tiap key di tiap model dengan 1 detik hening: membuktikan sambungan dan modelnya benar bisa dipakai."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(bytes(32000))
+    hasil = []
+    for k in kunci:
+        ok, sah, ket = False, False, []
+        for model in MODEL_GROQ:
+            try:
+                _kirim_groq(k, model, buf.getvalue(), "hening.wav", "audio/wav")
+                ok = sah = True
+                ket.append(f"{model}: bisa dipakai")
+            except urllib.error.HTTPError as exc:
+                sah = sah or exc.code == 429  # limit habis: key-nya tetap asli
+                ket.append(f"{model}: {_sebab_groq(exc)}")
+            except OSError as exc:
+                ket.append(f"{model}: tidak tersambung ({getattr(exc, 'reason', exc)})")
+        hasil.append({"ok": ok, "sah": sah, "ket": " \u00b7 ".join(ket)})
+    return hasil
+
+
+def kenali_semua(antre, lokal, awan, dibatalkan, log, selesai, paralel=True):
+    """antre: [(judul, mp3, berkas cache)]. Paralel: satu pekerja lokal dan satu Groq berbagi antrean.
+    Normal: Groq mengerjakan semuanya, lokal baru dipakai bila Groq gagal.
+
+    Groq yang gagal mengembalikan babnya ke antrean dan berhenti; sisanya dikerjakan lokal.
+    """
+    antre = collections.deque(antre)
+
+    def kerjakan(kenal, nama, tugas):
+        judul, mp3, simpan = tugas
+        mulai = time.time()
+        hasil = kenal(mp3)
+        if not dibatalkan():  # hasil yang terpotong karena batal tidak disimpan
+            simpan.write_text(json.dumps(hasil), encoding="utf-8")
+            log(f"{judul}: suara dikenali {nama} dalam {time.time() - mulai:.0f} detik.")
+            selesai()
+
+    def pekerja_awan(tugas):
+        while tugas and not dibatalkan():
+            try:
+                kerjakan(awan, "Groq", tugas)
+            except Exception as exc:  # apa pun sebabnya, lokal masih bisa mengerjakannya
+                antre.appendleft(tugas)
+                log(f"Groq berhenti ({exc}). Sisanya dikerjakan lokal.")
+                return
+            try:
+                tugas = antre.popleft()
+            except IndexError:
+                return
+
+    def pekerja_lokal():
+        while not dibatalkan():
+            try:
+                tugas = antre.popleft()
+            except IndexError:
+                return
+            kerjakan(lokal, "lokal", tugas)
+
+    utas = None
+    if awan and antre:  # Groq diberi bab pertama, jadi satu bab saja tidak jatuh ke lokal
+        if paralel:
+            utas = threading.Thread(target=pekerja_awan, args=(antre.popleft(),), daemon=True)
+            utas.start()
+        else:
+            pekerja_awan(antre.popleft())  # yang tersisa di antrean berarti Groq gagal
+    pekerja_lokal()
+    if utas:
+        utas.join()
+        pekerja_lokal()  # bab yang dikembalikan Groq setelah antrean lokal habis
+
+
 def _kata(teks):
     return [k for k in (re.sub(r"[\W_]+", "", w) for w in teks.lower().split()) if k]
 
@@ -591,7 +725,7 @@ def _ke_jeda(detik, pcm):
 
 
 def buat_video_mp3(daftar_bab, tujuan, ucapan, cek_batal, dibatalkan, progres, log, pengenal=None,
-                   pembuka=None, volume=None, gambar=(), detik_gambar=3):
+                   pembuka=None, volume=None, gambar=(), detik_gambar=3, kunci_groq=(), paralel=True):
     """daftar_bab: [(judul, [paragraf], mp3)]. ucapan(teks) = teks seperti yang dibacakan (setelah kamus)."""
     pengenal = pengenal or kenali
     fon, fon_judul, fon_kecil = _fon_video()
@@ -602,34 +736,42 @@ def buat_video_mp3(daftar_bab, tujuan, ucapan, cek_batal, dibatalkan, progres, l
     kerja = folder_kerja(tujuan.parent)
     part = kerja / (tujuan.name + ".part")
     try:
-        nomor, dipakai = 0, []
+        # pengenalan lambat, jadi semua bab dikenali dulu dan hasilnya disimpan sampai video jadi
+        dipakai = []
+        for _, _, mp3 in daftar_bab:
+            info = Path(mp3).stat()
+            dipakai.append(cache / (hashlib.sha1(f"{mp3}|{info.st_size}|{info.st_mtime_ns}".encode()).hexdigest() + ".json"))
+        antre = [(j, mp3, simpan) for (j, _, mp3), simpan in zip(daftar_bab, dipakai) if not simpan.exists()]
+        sudah = [len(daftar_bab) - len(antre)]
+
+        def maju():
+            progres(sudah[0], len(daftar_bab) + 1, f"Mengenali suara {sudah[0]}/{len(daftar_bab)} bab, bisa lama...")
+
+        def selesai():
+            sudah[0] += 1
+            maju()
+
+        maju()
+        awan = functools.partial(kenali_groq, pilihan=antrean_groq(kunci_groq), log=log) if kunci_groq else None
+        kenali_semua(antre, lambda mp3: pengenal(mp3, dibatalkan), awan, dibatalkan, log, selesai, paralel)
+        cek_batal()
+        nomor = 0
         with open(kerja / "suara.pcm", "wb") as keluar:
             halaman, total = _buka_halaman(kerja, keluar, pembuka)
             for i, (judul, paragraf, mp3) in enumerate(daftar_bab):
                 cek_batal()
-                progres(i, len(daftar_bab) + 1, f"Mengenali suara bab {i + 1}/{len(daftar_bab)} ({judul}), bisa lama...")
+                progres(len(daftar_bab), len(daftar_bab) + 1, f"Menggambar halaman bab {i + 1}/{len(daftar_bab)} ({judul})")
                 layar = susun_layar(judul, paragraf, fon, fon_judul)
                 pcm = subprocess.run([ffmpeg, "-v", "error", "-i", str(mp3), "-f", "s16le", "-ac", "1",
                                       "-ar", str(RATE), "-"], capture_output=True, check=True,
                                      creationflags=TANPA_JENDELA).stdout
-                # pengenalan lambat, jadi hasilnya disimpan sampai video jadi
-                info = Path(mp3).stat()
-                simpan = cache / (hashlib.sha1(f"{mp3}|{info.st_size}|{info.st_mtime_ns}".encode()).hexdigest() + ".json")
-                mulai = time.time()
-                dipakai.append(simpan)
-                if simpan.exists():
-                    dikenal = json.loads(simpan.read_text(encoding="utf-8"))
-                else:
-                    dikenal = pengenal(mp3, dibatalkan)
-                    cek_batal()  # hasil yang terpotong karena batal tidak disimpan
-                    simpan.write_text(json.dumps(dikenal), encoding="utf-8")
+                dikenal = json.loads(dipakai[i].read_text(encoding="utf-8"))
                 teks = [ucapan("\n\n".join(([judul] if l["judul"] else []) + l["teks"])) for l in layar]
                 detik, rasio, perkiraan = waktu_layar(teks, dikenal, len(pcm) / 2 / RATE)
                 if rasio < 0.5:
                     raise RuntimeError(f"{judul}: hanya {rasio:.0%} kata cocok dengan suaranya, video tidak dibuat. "
                                        "Pastikan MP3 bab ini memang dari teks bab yang sama.")
-                log(f"{judul}: {rasio:.0%} kata cocok, {perkiraan} dari {len(layar)} layar waktunya perkiraan "
-                    f"(pengenalan {time.time() - mulai:.0f} detik).")
+                log(f"{judul}: {rasio:.0%} kata cocok, {perkiraan} dari {len(layar)} layar waktunya perkiraan.")
                 pcm += bytes(int(RATE * JEDA) * 2)
                 pcm += bytes(-len(pcm) % BINGKAI)
                 jumlah = len(pcm) // BINGKAI

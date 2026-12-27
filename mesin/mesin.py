@@ -19,7 +19,9 @@ class Dibatalkan(Exception):
 
 
 def kirim(**isi):
-    print(json.dumps(isi, ensure_ascii=False), flush=True)
+    # satu write per baris: pekerja Groq dan lokal bisa melapor bersamaan
+    sys.stdout.write(json.dumps(isi, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
 
 
 def _rentang(nilai):
@@ -156,7 +158,9 @@ def video(t):
         video_bab.siapkan_model(t.get("folder_model"), log, cek_batal, progres)
         layar, detik = video_bab.buat_video_mp3(
             [(b["judul"], b["paragraf"], m) for b, m in zip(pakai, mp3)], tujuan, ganti, cek_batal,
-            lambda: os.path.exists(t["batal"]), progres, log, **tambahan)
+            lambda: os.path.exists(t["batal"]), progres, log,
+            kunci_groq=os.environ.get("GROQ_API_KEY", "").split(),
+            paralel=t.get("mode") != "normal", **tambahan)
     else:
         import edge_tts
 
@@ -194,7 +198,8 @@ def main():
             video_bab.FOLDER_MODEL.insert(1, Path(t["folder_model_lain"]))
         video_bab.PILIHAN = t.get("model", "")
         kirim(hasil={"daftar": daftar, "thumbnail": thumbnail, "pratinjau": pratinjau, "video": video,
-                     "model": lambda _: video_bab.daftar_model()}[perintah](t))
+                     "model": lambda _: video_bab.daftar_model(),
+                     "periksa_groq": lambda _: video_bab.periksa_groq(os.environ.get("GROQ_API_KEY", "").split())}[perintah](t))
     except Dibatalkan:
         kirim(galat="DIBATALKAN")
         sys.exit(1)

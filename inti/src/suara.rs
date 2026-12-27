@@ -219,6 +219,10 @@ pub fn buat_bab(dir: &Path, stem: &str, cfg: &Pengaturan, sesi: &mut crate::gemi
         let _ = fs::remove_file(&tmp);
         hasil?;
     }
+    let mut catatan = crate::proyek::catatan_suara(dir);
+    catatan.insert(stem.to_string(), cfg.suara.clone());
+    // hanya penanda tampilan: gagal mencatat tidak membatalkan MP3 yang sudah jadi
+    let _ = serde_json::to_vec(&catatan).map(|b| simpan(&dir.join("audio/suara_mp3.json"), &b));
     Ok(Hasil::Dibuat)
 }
 
@@ -258,6 +262,7 @@ mod uji_bab {
         let mut sesi = crate::gemini::Sesi::baru(vec![], vec![], HashMap::new(), t.path().join("k.json"), &batal, &diam);
         assert!(matches!(buat_bab(&dir, "ch001", &cfg, &mut sesi), Ok(Hasil::Dibuat)));
         assert!(fs::read_to_string(dir.join("audio/mp3/ch001.mp3")).unwrap().starts_with("Bab 1\n\nKlain datang."));
+        assert_eq!(crate::proyek::catatan_suara(&dir)["ch001"], cfg.suara);
         assert_eq!(fs::read_to_string(dir.join("audio/teks/ch001.txt")).unwrap(), "Bab 1\n\nKlein datang.\n");
         assert_eq!(fs::read_dir(dir.join("audio/mp3")).unwrap().count(), 1, "tidak ada berkas sementara tersisa");
         assert!(matches!(buat_bab(&dir, "ch001", &cfg, &mut sesi), Ok(Hasil::Dilewati)));

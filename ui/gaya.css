@@ -21,7 +21,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .ket b{display:block;font-size:15px}
 .ket small{color:var(--muted)}
 #kerja{display:flex}
-nav{width:300px;flex:none;padding:14px 12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+nav{width:var(--lebar,300px);max-width:50vw;flex:none;padding:14px 12px;display:flex;flex-direction:column;gap:10px;min-height:0}
 .field{width:100%;border:0;background:var(--field);border-radius:999px;padding:10px 16px}
 #daftarbab{flex:1;overflow:auto;min-height:0}
 #daftarbab summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:600}
@@ -32,6 +32,8 @@ nav{width:300px;flex:none;padding:14px 12px;display:flex;flex-direction:column;g
 .baris .jd{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .baris small{color:var(--accent);white-space:nowrap;font-weight:400}
 #kerja main{flex:1;min-width:0;display:flex;flex-direction:column;margin:12px 12px 12px 0;background:var(--card);border-radius:24px}
+#gagang{width:8px;flex:none;margin:24px 2px 24px -2px;border-radius:999px;cursor:col-resize;touch-action:none}
+#gagang:hover,#gagang:focus-visible,#gagang:active{background:var(--line)}
 #isi{flex:1;overflow:auto;min-height:0}
 article{max-width:660px;margin:0 auto;padding:28px 24px;font:18px/1.8 Georgia,serif}
 article h1,article h2{font-weight:500;font-size:28px;line-height:1.3;margin:0 0 24px}
@@ -83,7 +85,23 @@ article{padding-right:96px}
 .aksi{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:14px;padding:4px 0 14px;background:var(--card);color:var(--muted)}
 .saklar{appearance:none;width:40px!important;height:22px!important;border-radius:11px;background:#cfd3cf radial-gradient(circle 8px,#fff 98%,#0000) left center/22px 22px no-repeat;cursor:pointer;transition:background-position .2s,background-color .2s}
 .saklar:checked{background-color:var(--accent);background-position:right center}
-#kunci,#model{list-style:none;margin:0;padding:0}
+#kunci,#model,#daftargroq{list-style:none;margin:0;padding:0}
+#daftargroq li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:10px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px}
+#daftargroq code{flex:1}
+#video #daftargroq small{flex-basis:100%;font-size:12px;color:var(--muted)}
+#video .kotak h3{margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line);font-size:14px}
+#video .kotak h3 small{font-weight:400;color:var(--muted);margin-left:6px}
+#formgroq{display:flex;gap:8px}
+#formgroq input{flex:1;min-width:0;border:0;background:var(--field);border-radius:12px;padding:0 14px}
+#formgroq button{white-space:nowrap}
+#modegroq{border:0;margin:14px 0 0;padding:0;display:grid;gap:8px}
+#modegroq legend{font-weight:600;padding:0;margin-bottom:8px}
+#video #modegroq label{display:flex;flex-direction:row;flex-wrap:nowrap;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:14px;cursor:pointer}
+#video #modegroq label:has(:checked){border-color:var(--accent);background:var(--soft)}
+#modegroq input{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:2px 0 0;accent-color:var(--accent)}
+#modegroq b{display:block}
+#video #modegroq small{color:var(--muted);font-size:12px}
+#modegroq:disabled label{opacity:.5;cursor:default}
 #kunci li,#model li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
 #kunci li:first-child,#model li:first-child{border-top:0}
 #kunci input{flex:1;min-width:120px}
@@ -98,6 +116,8 @@ article{padding-right:96px}
 .kiri{flex:1 1 280px;min-width:0}
 .kiri select{width:100%}
 .kanan{flex:2 1 440px;min-width:0}
+#kotakpratinjau:not([open]){flex:0 0 auto;align-self:flex-start}
+#kotakpratinjau[open]>summary{margin-bottom:12px}
 .tombol{display:flex;gap:8px;margin:0!important}
 progress{width:100%;margin-top:8px;accent-color:var(--accent)}
 .pratinjau{display:flex;justify-content:center;align-items:center;gap:16px;min-height:200px}
@@ -192,3 +212,10 @@ button:not(:disabled):active{transform:translateY(1px)}
 .unggah input{accent-color:var(--platform)}
 .unggah label:has(:checked){border-color:var(--platform);color:var(--platform);font-weight:600}
 .lencana{flex:none;width:28px;height:28px;object-fit:contain}
+.penuh button{flex:1}
+.rentang{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 8px}
+.panel .rentang label.tegak{margin:0;white-space:nowrap;font-size:13px;color:var(--muted)}
+#video .kotak p:last-child{margin-bottom:0}
+#video .kotak small{display:inline-block;line-height:1.5}
+#video .kotak h2 small{display:inline}
+#pemutarvideo{display:block;margin:0 auto 16px;height:min(60vh,560px);max-width:100%;border-radius:14px;background:#000}

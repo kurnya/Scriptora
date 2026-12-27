@@ -139,8 +139,10 @@ listen('suara', (e) => {
   const b = bar.get(m.stem);
   if (m.id !== id || !b) return;
   if (m.status === 'mp3') {
+    // bab yang dilewati tetap memakai suara lamanya
+    if (b.status !== 'mp3' || $('#buat_ulang').checked) b.suara = cfg?.suara;
     b.status = 'mp3';
-    b.tombol.querySelector('small').textContent = [b.video.length ? `▶ Video ${b.video.join(', ')}` : '', 'MP3'].filter(Boolean).join(' · ');
+    b.tombol.querySelector('small').textContent = tandaBab(b);
   } else {
     b.tombol.querySelector('small').textContent = m.status === 'proses' ? 'membuat…' : 'gagal';
   }

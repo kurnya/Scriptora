@@ -35,6 +35,7 @@
     <div id="daftarbab"></div>
     <button id="folder">Buka folder proyek</button>
   </nav>
+  <div id="gagang" role="separator" aria-orientation="vertical" aria-label="Lebar daftar bab" tabindex="0" title="Tarik untuk mengubah lebar"></div>
   <main>
     <div class="tab">
       <button id="tabbaca" aria-pressed="true">Baca</button><button id="tabsuara" aria-pressed="false">Buat suara</button><button id="tabvideo" aria-pressed="false">Video</button><button id="tabdaftar" aria-pressed="false">Daftar video</button><button id="tabatur" aria-pressed="false">Pengaturan</button>
@@ -82,22 +83,40 @@
         <div class="dua">
           <div class="kiri">
             <div class="kotak">
-              <p class="tombol"><button class="utama" id="buatvideo" disabled>Buat video</button><button id="batalvideo" hidden>Batal</button></p>
+              <h2>Satu video <small>dari bab yang dicentang</small></h2>
+              <p class="tombol penuh"><button class="utama" id="buatvideo" disabled>Buat video</button><button id="batalvideo" hidden>Batal</button></p>
               <p id="pesanvideo" role="status">Centang bab di daftar kiri.</p>
               <progress id="majuvideo" max="1" value="0" hidden></progress>
             </div>
             <div class="kotak">
-              <label class="tegak">Model Whisper (untuk suara Gemini) <select id="modelwhisper"></select></label>
+              <h2>Banyak video <small>batch</small></h2>
+              <p class="rentang"><label class="tegak">Dari chapter<input id="batchdari" type="number" min="1"></label><label class="tegak">Sampai<input id="batchsampai" type="number" min="1"></label><label class="tegak">Per video<input id="batchper" type="number" min="1" value="2"></label></p>
+              <p><small id="ketbatch" role="status">Isi rentang chapter. Bab yang sudah punya video dilewati.</small></p>
+              <p class="tombol penuh"><button id="buatbatch" disabled>Buat batch</button></p>
+            </div>
+            <div class="kotak">
+              <h2>Whisper <small>mencocokkan teks dengan suara Gemini</small></h2>
+              <h3>Di komputer ini</h3>
+              <label class="tegak">Model <select id="modelwhisper"></select></label>
               <p><small id="ketmodel"></small></p>
-              <p><button id="pasanggpu">Aktifkan GPU</button></p>
+              <p class="tombol penuh"><button id="pasanggpu">Aktifkan GPU</button></p>
               <p><small id="ketgpu" role="status">Mengompilasi Whisper agar memakai kartu grafis. Butuh internet, Git, Visual Studio Build Tools (C++), dan Vulkan SDK.</small></p>
+              <h3>Groq <small>opsional, di server Groq</small></h3>
+              <ol id="daftargroq"></ol>
+              <form id="formgroq"><input id="kuncigroq" type="password" autocomplete="off" aria-label="API key Groq baru" placeholder="Tempel API key Groq"><button>Tes &amp; tambah</button></form>
+              <p><small id="ketgroq" role="status"></small></p>
+              <p class="tombol penuh"><button type="button" id="periksagroq" hidden>Periksa semua key</button></p>
+              <fieldset id="modegroq"><legend>Cara kerja</legend>
+                <label><input type="radio" name="mode" value="paralel"><span><b>Paralel</b><small>Groq dan komputer ini bekerja bersamaan, masing-masing satu bab. Lebih hemat jatah Groq. Kalau Groq limit, semua lanjut di komputer ini.</small></span></label>
+                <label><input type="radio" name="mode" value="normal"><span><b>Normal</b><small>Semua bab dikerjakan Groq dulu, komputer ini tetap ringan. Baru dipakai kalau Groq gagal atau limit habis.</small></span></label>
+              </fieldset>
             </div>
           </div>
-          <div class="kanan kotak">
-            <h2>Pratinjau <small id="pratinjaubab"></small></h2>
+          <details class="kanan kotak" id="kotakpratinjau">
+            <summary>Pratinjau <small id="pratinjaubab"></small></summary>
             <div class="pratinjau"><img id="layar" alt="Pratinjau halaman video" hidden><img id="sampulcontoh" alt="Contoh thumbnail" hidden></div>
             <div class="halaman"><button id="sebelum" aria-label="Halaman sebelumnya">‹</button><span id="layarke"></span><button id="sesudah" aria-label="Halaman berikutnya">›</button></div>
-          </div>
+          </details>
         </div>
       </section>
       <section id="daftarvideo" class="panel" hidden>
@@ -140,6 +159,7 @@
         <div id="rincian" hidden>
           <p class="balik"><button id="kedaftar">‹ Semua video</button></p>
           <h2 id="namavideo"></h2><p><small id="babvideo"></small></p>
+          <video id="pemutarvideo" controls preload="metadata" hidden></video>
           <p class="unggah"><label class="yt"><input type="checkbox" id="sudahyt"> Sudah di YouTube</label><label class="tt"><input type="checkbox" id="sudahtt"> Sudah di TikTok</label></p>
           <p class="platform" role="group" aria-label="Deskripsi untuk"><button id="pilihyoutube" aria-pressed="true">YouTube</button><button id="pilihtiktok" aria-pressed="false">TikTok</button></p>
           <div id="isiyoutube">

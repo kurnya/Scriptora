@@ -57,11 +57,12 @@ async function buka(p) {
   } catch (e) { $('#daftarbab').replaceChildren(el('p', {textContent: String(e)})); }
 }
 
+const labelSuara = (s) => s.startsWith('gemini:') ? s.slice(7) || 'Gemini' : s ? 'Edge' : 'MP3';
+const tandaBab = (b) => [b.video.length ? `▶ Video ${b.video.join(', ')}` : '', b.status === 'mp3' ? labelSuara(b.suara || '') : ''].filter(Boolean).join(' · ');
 function baris(b) {
   const m = b.judul.match(/^Chapter\s+(\d+)\s*[-:–]?\s*(.*)$/i);
-  const tanda = [b.video.length ? `▶ Video ${b.video.join(', ')}` : '', b.status === 'mp3' ? 'MP3' : ''].filter(Boolean).join(' · ');
   const tombol = el('button', {className: 'baris', title: b.judul, onclick: () => pilih(b, tombol)},
-    el('span', {className: 'no', textContent: m ? m[1] : '–'}), el('span', {className: 'jd', textContent: m ? m[2] || b.judul : b.judul}), el('small', {textContent: tanda}));
+    el('span', {className: 'no', textContent: m ? m[1] : '–'}), el('span', {className: 'jd', textContent: m ? m[2] || b.judul : b.judul}), el('small', {textContent: tandaBab(b)}));
   const centang = el('input', {type: 'checkbox', className: 'pilih', value: b.stem, ariaLabel: `Pilih ${b.judul}`, onchange: hitung});
   const e = el('div', {className: 'deret'}, centang, tombol);
   e.dataset.cari = b.judul.toLowerCase();
@@ -207,3 +208,26 @@ $('#impor').onclick = async () => {
 $('#kembali').onclick = () => { aktif = ''; hentikan(); $('#kerja').hidden = true; $('#proyek').hidden = false; document.title = 'Scriptora'; status(''); tampilProyek(); };
 $('#folder').onclick = () => invoke('buka_folder', {id}).catch((e) => { $('#judulaudio').textContent = String(e); });
 tampilProyek();
+
+// Lebar daftar bab, diingat per komputer.
+const simpan = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const ingat = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+function aturLebar(px) {
+  const l = Math.round(Math.min(Math.max(px, 220), Math.max(220, innerWidth / 2)));
+  $('#kerja').style.setProperty('--lebar', `${l}px`);
+  return l;
+}
+$('#gagang').onpointerdown = (e) => {
+  const g = e.currentTarget;
+  e.preventDefault();
+  g.setPointerCapture(e.pointerId);
+  g.onpointermove = (m) => aturLebar(m.clientX);
+  g.onlostpointercapture = () => { g.onpointermove = null; simpan('lebar', $('#kerja nav').offsetWidth); };
+};
+$('#gagang').onkeydown = (e) => {
+  const arah = {ArrowLeft: -20, ArrowRight: 20}[e.key];
+  if (!arah) return;
+  e.preventDefault();
+  simpan('lebar', aturLebar($('#kerja nav').offsetWidth + arah));
+};
+if (ingat('lebar')) aturLebar(Number(ingat('lebar')));

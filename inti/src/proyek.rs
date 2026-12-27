@@ -57,6 +57,23 @@ pub struct BarisBab {
     pub vol: String,
     pub status: &'static str,
     pub video: Vec<u64>,
+    /// Pembuat MP3-nya: "gemini:Charon", "id-ID-ArdiNeural", atau hanya "gemini:"/"edge" bila tidak tercatat.
+    pub suara: String,
+}
+
+pub fn catatan_suara(dir: &Path) -> HashMap<String, String> {
+    fs::read(dir.join("audio/suara_mp3.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+// MP3 dari sebelum ada catatan: Gemini disimpan 64 kbps, edge-tts 48 kbps
+fn tebak_suara(mp3: &Path) -> String {
+    let mut k = [0u8; 3];
+    let dibaca = fs::File::open(mp3).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut k));
+    match (dibaca.is_ok() && k[0] == 0xff && k[1] & 0xfe == 0xf2, k[2] >> 4) {
+        (true, 8) => "gemini:".into(),
+        (true, 6) => "edge".into(),
+        _ => String::new(),
+    }
 }
 
 #[derive(Deserialize)]
@@ -251,6 +268,7 @@ pub fn daftar_bab(dir: &Path) -> Vec<BarisBab> {
             video.entry(s.clone()).or_default().push(c.no);
         }
     }
+    let mut suara = catatan_suara(dir);
     let (mut kini, mut out) = (String::new(), Vec::new());
     for stem in stems(dir) {
         if let Some(v) = isi.volume.get(&stem) {
@@ -269,7 +287,12 @@ pub fn daftar_bab(dir: &Path) -> Vec<BarisBab> {
         } else {
             "belum"
         };
-        out.push(BarisBab { video: video.remove(&stem).unwrap_or_default(), judul, vol: kini.clone(), status, stem });
+        let suara = if status == "mp3" {
+            suara.remove(&stem).unwrap_or_else(|| tebak_suara(&dir.join(format!("audio/mp3/{stem}.mp3"))))
+        } else {
+            String::new()
+        };
+        out.push(BarisBab { suara, video: video.remove(&stem).unwrap_or_default(), judul, vol: kini.clone(), status, stem });
     }
     out
 }
@@ -466,5 +489,15 @@ mod uji {
         hapus(t.path(), "A").unwrap();
         let sisa: Vec<_> = fs::read_dir(t.path()).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(sisa, ["AB"]);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn suara_mp3_lama_ditebak_dari_bitrate() {
+    let t = tempfile::tempdir().unwrap();
+    for (kepala, harap) in [([0xff, 0xf3, 0x84], "gemini:"), ([0xff, 0xf3, 0x64], "edge"), ([b'I', b'D', b'3'], "")] {
+        fs::write(t.path().join("a.mp3"), kepala).unwrap();
+        assert_eq!(tebak_suara(&t.path().join("a.mp3")), harap);
     }
 }

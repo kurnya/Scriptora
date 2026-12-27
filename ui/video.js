@@ -6,12 +6,64 @@ function hitungVideo(n) {
   if (!$('#video').hidden && stemPratinjau() !== dipratinjau) { halaman = 0; pratinjau(); }
   $('#buatvideo').textContent = n ? `Buat video (${n} bab)` : 'Buat video';
   $('#buatvideo').disabled = !n || videoSibuk;
+  hitungBatch();
 }
 
+// batch: beberapa video berurutan, satu per satu
+let batch = null;
+const nomorBab = (b) => +(b.judul.match(/^Chapter\s+(\d+)/i)?.[1] ?? NaN);
+function susunBatch(daftar, dari, sampai, per) {
+  const bab = daftar.filter((b) => !Number.isNaN(nomorBab(b)));
+  const a = bab.findIndex((b) => nomorBab(b) === dari);
+  const z = bab.findIndex((b, i) => i >= a && nomorBab(b) === sampai);
+  if (a < 0 || z < 0 || !Number.isInteger(per) || per < 1) return null;
+  const semua = [];
+  for (let i = a; i <= z; i += per) semua.push(bab.slice(i, Math.min(i + per, z + 1)));
+  const kelompok = semua.filter((k) => !k.every((b) => b.video.length));
+  return {kelompok, dilewati: semua.length - kelompok.length};
+}
+const rencana = () => susunBatch([...bar.values()], +$('#batchdari').value, +$('#batchsampai').value, +$('#batchper').value);
+const sebut = (k) => k.length > 1 ? `${nomorBab(k[0])}-${nomorBab(k.at(-1))}` : `${nomorBab(k[0])}`;
+// tulis=false: hanya tombolnya, agar hasil batch terakhir tidak tertimpa
+function hitungBatch(tulis) {
+  if (batch) return;
+  const r = rencana(), n = r ? r.kelompok.length : 0;
+  $('#buatbatch').disabled = !n || videoSibuk;
+  if (!tulis || !$('#batchdari').value || !$('#batchsampai').value) return;
+  if (!r) return teksDi('#ketbatch', 'Chapter itu tidak ada di daftar, atau urutannya terbalik.');
+  const tanpa = $('#pilihsuara').value.startsWith('gemini:') ? r.kelompok.flat().filter((b) => b.status !== 'mp3').length : 0;
+  teksDi('#ketbatch', [`${n} video`, n && `Chapter ${sebut(r.kelompok[0])}${n > 1 ? ` sampai ${sebut(r.kelompok[n - 1])}` : ''}`,
+    r.dilewati && `${r.dilewati} dilewati (sudah ada)`, tanpa && `${tanpa} bab belum punya MP3, videonya akan gagal`].filter(Boolean).join(' · '));
+}
+for (const s of ['#batchdari', '#batchsampai', '#batchper']) $(s).oninput = () => hitungBatch(true);
+
+async function lanjutBatch() {
+  const k = batch.kelompok[batch.ke];
+  if (!k) return akhiriBatch('Batch selesai');
+  const stems = k.map((b) => b.stem);
+  aturVideoSibuk(true);
+  $('#majuvideo').removeAttribute('value');
+  teksDi('#ketbatch', `Video ${batch.ke + 1} dari ${batch.kelompok.length}: Chapter ${sebut(k)}`);
+  catat(`Batch ${batch.ke + 1}/${batch.kelompok.length}: Chapter ${sebut(k)}.`, 'video');
+  try { await invoke('buat_video', {id: batch.id, stems}); } catch (e) { akhiriBatch(`Batch berhenti: ${e}`); aturVideoSibuk(false); }
+}
+function akhiriBatch(sebab) {
+  const {jadi, gagal} = batch;
+  batch = null;
+  const t = `${sebab}. ${jadi} video jadi${gagal.length ? `, gagal: Chapter ${gagal.join(', ')} (lihat Log, tab Video)` : ''}.`;
+  teksDi('#ketbatch', t); catat(t, 'video');
+}
+$('#buatbatch').onclick = () => {
+  batch = {id, kelompok: rencana().kelompok, ke: 0, jadi: 0, gagal: []};
+  $('#buatbatch').disabled = true;
+  lanjutBatch();
+};
+
 function bukaTab(t) {
+  hentikanVideo();
   // proyek lain: buang sisa tampilan proyek sebelumnya
   if (untukProyek !== id) { untukProyek = id; atur = null; dipilih = null; halaman = 0; for (const s of ['#layar', '#sampulcontoh', '#sampul']) $(s).hidden = true; teksDi('#layarke', ''); }
-  if (t === 'tabvideo') { halaman = 0; simpanan = null; pratinjau(); muatModel(); cekGpu(); }
+  if (t === 'tabvideo') { halaman = 0; simpanan = null; pratinjau(); muatModel(); cekGpu(); cekGroq(); }
   if (t === 'tabdaftar') muatDaftar();
   if (t === 'tabatur') muatAtur();
 }
@@ -24,6 +76,7 @@ async function muatModel() {
     $('#modelwhisper').replaceChildren(el('option', {value: '', textContent: 'Otomatis (terbesar yang ada)'}),
       ...daftarModel.map((x) => el('option', {value: x.id, textContent: `${x.label} · ${x.mb} MB${x.jalur ? ' · sudah ada' : ''}`})));
     $('#modelwhisper').value = m.pilih;
+    document.querySelector(`#modegroq input[value="${m.mode === 'normal' ? 'normal' : 'paralel'}"]`).checked = true;
     ketModel();
   } catch (e) { teksDi('#ketmodel', String(e)); }
 }
@@ -34,6 +87,52 @@ function ketModel() {
 $('#modelwhisper').onchange = async () => {
   ketModel();
   try { await invoke('pilih_model', {model: $('#modelwhisper').value}); } catch (e) { teksDi('#ketmodel', String(e)); }
+};
+
+// hasil: dari periksa_groq, berurutan sesuai daftar key
+const barisHasil = (h) => h.ket.split(' · ').map((t) => el('small', {textContent: `${t.endsWith('bisa dipakai') ? '✓' : '✗'} ${t}`}));
+async function cekGroq(hasil = []) {
+  try {
+    const akhir = await invoke('kunci_groq');
+    $('#periksagroq').hidden = !akhir.length;
+    $('#modegroq').disabled = !akhir.length;
+    $('#daftargroq').replaceChildren(...akhir.map((k, i) => el('li', {},
+      el('code', {textContent: `Key ••••${k}`}),
+      el('button', {type: 'button', textContent: 'Hapus', ariaLabel: `Hapus key Groq ${k}`, onclick: (e) => {
+        if (e.target.textContent === 'Hapus') { e.target.textContent = 'Yakin hapus?'; return; }
+        ubahGroq('hapus_kunci_groq', {i});
+      }}),
+      ...(hasil[i] ? barisHasil(hasil[i]) : []))));
+    teksDi('#ketgroq', akhir.length ? 'Audio bab yang dikerjakan Groq dikirim ke server Groq.'
+      : 'Belum ada key: semua bab dikerjakan di komputer ini. Buat key gratis di console.groq.com.');
+  } catch (e) { teksDi('#ketgroq', String(e)); }
+}
+async function ubahGroq(perintah, arg) {
+  try { await invoke(perintah, arg); await cekGroq(); } catch (e) { teksDi('#ketgroq', String(e)); }
+}
+// key baru dites dulu; hanya yang diakui Groq yang disimpan
+$('#formgroq').onsubmit = async (e) => {
+  e.preventDefault();
+  const kunci = $('#kuncigroq').value.trim(), tombol = $('#formgroq button');
+  if (!kunci || tombol.disabled) return;
+  tombol.disabled = true;
+  teksDi('#ketgroq', 'Mengetes key...');
+  try {
+    const h = await invoke('periksa_groq', {id, kunci});
+    if (h.length !== 1 || !h[0].sah) { teksDi('#ketgroq', `Key tidak disimpan. ${h[0]?.ket || 'Tempel satu key saja.'}`); return; }
+    const baru = await invoke('tambah_kunci_groq', {kunci});
+    $('#kuncigroq').value = '';
+    await cekGroq();
+    teksDi('#ketgroq', `${baru ? 'Key disimpan' : 'Key itu sudah ada'}. ${h[0].ket}`);
+  } catch (err) { teksDi('#ketgroq', String(err)); } finally { tombol.disabled = false; }
+};
+$('#periksagroq').onclick = async () => {
+  $('#periksagroq').disabled = true;
+  teksDi('#ketgroq', 'Memeriksa key...');
+  try { await cekGroq(await invoke('periksa_groq', {id})); } catch (e) { teksDi('#ketgroq', String(e)); } finally { $('#periksagroq').disabled = false; }
+};
+$('#modegroq').onchange = async (e) => {
+  try { await invoke('pilih_mode', {mode: e.target.value}); } catch (err) { teksDi('#ketgroq', String(err)); }
 };
 
 async function cekGpu() {
@@ -66,6 +165,7 @@ function tampilHalaman(i) {
   teksDi('#layarke', `Halaman ${i + 1} dari ${simpanan.total}`);
 }
 async function pratinjau() {
+  if (!$('#kotakpratinjau').open) return; // terlipat: tidak perlu menggambar halaman
   const stem = dipratinjau = stemPratinjau();
   if (!stem) { $('#layar').hidden = $('#sampulcontoh').hidden = true; teksDi('#layarke', 'Belum ada bab.'); return; }
   const untuk = id, masihSama = () => untuk === id && stem === dipratinjau;
@@ -95,6 +195,7 @@ function aturVideoSibuk(v) {
 }
 
 async function muatDaftar() {
+  hentikanVideo();
   const untuk = id;
   $('#rincian').hidden = $('#aturdesk').hidden = true; $('#kartuvideo').hidden = $('#kepaladaftar').hidden = false;
   $('#kartuvideo').replaceChildren(el('p', {textContent: 'Memuat…'}));
@@ -109,6 +210,24 @@ async function muatDaftar() {
   } catch (e) { $('#kartuvideo').replaceChildren(el('p', {textContent: String(e)})); }
 }
 
+// berkas dilepas saat ditinggalkan, supaya Windows tidak menguncinya waktu video dibuat ulang
+function hentikanVideo() {
+  const p = $('#pemutarvideo');
+  p.pause(); p.removeAttribute('src'); p.load(); p.hidden = true;
+}
+async function muatPemutar(v) {
+  hentikanVideo();
+  try {
+    const jalur = await invoke('putar_video', {id, no: v.no});
+    if (dipilih !== v || $('#rincian').hidden) return;
+    $('#pemutarvideo').src = window.__TAURI__.core.convertFileSrc(jalur);
+    $('#pemutarvideo').hidden = false;
+  } catch (e) { teksDi('#pesandaftar', String(e)); }
+}
+$('#pemutarvideo').onplay = () => $('#audio').pause();
+$('#audio').addEventListener('play', () => $('#pemutarvideo').pause());
+$('#kembali').addEventListener('click', hentikanVideo);
+
 function rincian(v) {
   dipilih = v;
   $('#kartuvideo').hidden = $('#kepaladaftar').hidden = true; $('#rincian').hidden = false; $('#sampul').hidden = true;
@@ -117,6 +236,7 @@ function rincian(v) {
   $('#sudahyt').checked = v.yt; $('#sudahtt').checked = v.tt;
   pilihPlatform($('#pilihtiktok').getAttribute('aria-pressed') === 'true');
   $('#isi').scrollTop = 0;
+  muatPemutar(v);
 }
 
 function hitungTiktok() { teksDi('#hitungtiktok', `${$('#tiktok').value.length} / 2200 karakter`); }
@@ -282,7 +402,8 @@ $('#buatvideo').onclick = async () => {
   teksDi('#pesanvideo', 'Video sedang dibuat. Anda boleh tetap membaca.'); catat(`Membuat video dari ${stems.length} bab.`, 'video');
   try { await invoke('buat_video', {id, stems}); lepasCentang(stems); } catch (e) { aturVideoSibuk(false); teksDi('#pesanvideo', String(e)); }
 };
-$('#batalvideo').onclick = () => { invoke('batal_video').then(() => teksDi('#pesanvideo', 'Membatalkan…')).catch((e) => teksDi('#pesanvideo', String(e))); };
+$('#batalvideo').onclick = () => { if (batch) akhiriBatch('Batch dibatalkan'); invoke('batal_video').then(() => teksDi('#pesanvideo', 'Membatalkan…')).catch((e) => teksDi('#pesanvideo', String(e))); };
+$('#kotakpratinjau').ontoggle = pratinjau;
 $('#sebelum').onclick = () => { halaman = Math.max(0, halaman - 1); pratinjau(); };
 $('#sesudah').onclick = () => { halaman += 1; pratinjau(); };
 $('#foldervideo').onclick = () => invoke('buka_video', {id}).catch((e) => catat(String(e), 'video'));
@@ -324,12 +445,17 @@ listen('video-maju', (e) => {
   const [i, n, ket] = e.payload;
   $('#majuvideo').max = n; $('#majuvideo').value = i; teksDi('#pesanvideo', ket);
 });
-listen('video-selesai', (e) => {
-  aturVideoSibuk(false); teksDi('#pesanvideo', e.payload);
-  if (id && !$('#daftarvideo').hidden) muatDaftar();
+listen('video-selesai', async (e) => {
+  teksDi('#pesanvideo', e.payload);
+  if (id && !$('#daftarvideo').hidden && !$('#kartuvideo').hidden) muatDaftar();
   // tandai bab yang sudah masuk video
-  if (id) invoke('daftar_bab', {id}).then((daftar) => daftar.forEach((x) => {
+  if (id) await invoke('daftar_bab', {id}).then((daftar) => daftar.forEach((x) => {
     const b = bar.get(x.stem);
-    if (b) { b.video = x.video; b.tombol.querySelector('small').textContent = [x.video.length ? `▶ Video ${x.video.join(', ')}` : '', x.status === 'mp3' ? 'MP3' : ''].filter(Boolean).join(' · '); }
+    if (b) { Object.assign(b, {video: x.video, status: x.status, suara: x.suara}); b.tombol.querySelector('small').textContent = tandaBab(b); }
   })).catch(() => {});
+  if (!batch) return aturVideoSibuk(false);
+  if (e.payload.startsWith('Video selesai')) batch.jadi++; else batch.gagal.push(sebut(batch.kelompok[batch.ke]));
+  batch.ke++;
+  await lanjutBatch();
+  if (!batch) aturVideoSibuk(false);
 });

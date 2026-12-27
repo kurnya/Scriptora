@@ -1,5 +1,5 @@
 //! Video, thumbnail, daftar video, deskripsi, tampilan proyek, dan impor EPUB.
-use crate::suara::{baca_cfg, berkas_bersama, berkas_cfg, daftar_kunci, simpan};
+use crate::suara::{baca_cfg, daftar_groq, berkas_bersama, berkas_cfg, daftar_kunci, simpan};
 use crate::{akar, dir, dokumen, pasang};
 use inti::deskripsi::{self, Setelan};
 use inti::gemini::Sesi;
@@ -27,6 +27,11 @@ fn folder_mesin(app: &AppHandle) -> PathBuf {
 
 /// Menjalankan mesin.py; baris progres diteruskan ke `baris`, hasil akhirnya dikembalikan.
 fn mesin(app: &AppHandle, perintah: &str, tugas: &Value, baris: &dyn Fn(&Value)) -> Result<Value, String> {
+    jalankan_mesin(app, perintah, tugas, None, baris)
+}
+
+/// `kunci_coba`: dipakai menggantikan key Groq yang tersimpan.
+fn jalankan_mesin(app: &AppHandle, perintah: &str, tugas: &Value, kunci_coba: Option<String>, baris: &dyn Fn(&Value)) -> Result<Value, String> {
     let py = suara::python().ok_or("Python dengan edge-tts belum terpasang. Jalankan: py -3 -m pip install edge-tts pillow imageio-ffmpeg pywhispercpp")?;
     let kerja = akar(app)?.join(".kerja");
     fs::create_dir_all(&kerja).map_err(|e| e.to_string())?;
@@ -37,7 +42,18 @@ fn mesin(app: &AppHandle, perintah: &str, tugas: &Value, baris: &dyn Fn(&Value))
     fs::write(&berkas, tugas.to_string()).map_err(|e| format!("Gagal menulis tugas: {e}"))?;
     let galat_log = kerja.join(format!("{nama}.log"));
     let galat = fs::File::create(&galat_log).map_err(|e| e.to_string())?;
-    let mut anak = suara::perintah(&py)
+    let mut program = suara::perintah(&py);
+    if perintah == "video" || perintah == "periksa_groq" {
+        // lewat lingkungan, bukan tugas.json: key tidak pernah ditulis ke berkas
+        match kunci_coba.map_or_else(daftar_groq, |k| Ok(vec![k.trim().to_string()])) {
+            Ok(k) if !k.is_empty() => {
+                program.env("GROQ_API_KEY", k.join("\n"));
+            }
+            Ok(_) => {}
+            Err(e) => baris(&json!({ "log": e })),
+        }
+    }
+    let mut anak = program
         .env("PYTHONUTF8", "1")
         .env("PYTHONDONTWRITEBYTECODE", "1") // folder pemasangan tidak perlu diisi cache
         .arg(folder_mesin(app).join("mesin.py"))
@@ -86,7 +102,8 @@ fn dasar_dengan(app: &AppHandle, id: &str, coba: Option<proyek::Tampilan>) -> Re
     Ok(json!({ "proyek": folder, "novel": info.nama, "awalan": info.awalan, "tampilan": tampilan_mesin(&akar(app)?, &folder, &info), "bab": bab,
                "folder_model": pasang().map_or(akar(app)?, |d| d).join("model"),
                "folder_model_lain": dokumen(app)?.join("model"),
-               "model": fs::read_to_string(akar(app)?.join("model_whisper.txt")).unwrap_or_default() }))
+               "model": fs::read_to_string(akar(app)?.join("model_whisper.txt")).unwrap_or_default(),
+               "mode": fs::read_to_string(akar(app)?.join("mode_whisper.txt")).unwrap_or_default() }))
 }
 
 fn folder_fon() -> PathBuf {
@@ -234,7 +251,20 @@ pub fn pratinjau_video(app: AppHandle, id: String, stem: String, i: i64, tampila
 #[tauri::command(async)]
 pub fn model_whisper(app: AppHandle, id: String) -> Result<Value, String> {
     let t = dasar(&app, &id)?;
-    Ok(json!({ "daftar": mesin(&app, "model", &t, &|_| {})?, "pilih": t["model"] }))
+    Ok(json!({ "daftar": mesin(&app, "model", &t, &|_| {})?, "pilih": t["model"], "mode": t["mode"] }))
+}
+
+/// "paralel" (bawaan) atau "normal": cara Groq dan Whisper lokal berbagi kerja.
+#[tauri::command(async)]
+pub fn pilih_mode(app: AppHandle, mode: String) -> Result<(), String> {
+    fs::write(akar(&app)?.join("mode_whisper.txt"), mode).map_err(|e| format!("Gagal menyimpan mode: {e}"))
+}
+
+/// Tanpa `kunci`: semua key tersimpan, berurutan. Dengan `kunci`: key yang belum disimpan itu saja.
+#[tauri::command(async)]
+pub fn periksa_groq(app: AppHandle, id: String, kunci: Option<String>) -> Result<Value, String> {
+    let t = dasar(&app, &id)?;
+    jalankan_mesin(&app, "periksa_groq", &t, kunci, &|_| {})
 }
 
 /// Berlaku untuk semua proyek; kosong berarti otomatis.
@@ -329,6 +359,20 @@ pub fn simpan_desk(app: AppHandle, id: String, no: u64, teks: String, tiktok: Op
 }
 
 /// Tanda "sudah diunggah" per platform, diisi sendiri oleh pengguna.
+/// Jalur berkas video untuk pemutar; hanya berkas itu yang dibuka untuk tampilan.
+#[tauri::command(async)]
+pub fn putar_video(app: AppHandle, id: String, no: u64) -> Result<String, String> {
+    let folder = dir(&app, &id)?;
+    let catatan = baca_catatan(&folder)?;
+    let nama = catatan.iter().find(|c| c["no"] == no).and_then(|c| c["file"].as_str()).ok_or("Video itu tidak ada di daftar.")?;
+    let p = folder.join("audio/video").join(nama);
+    if !p.is_file() {
+        return Err("Berkas videonya tidak ditemukan.".into());
+    }
+    app.asset_protocol_scope().allow_file(&p).map_err(|e| format!("Video tidak bisa dibuka: {e}"))?;
+    Ok(p.to_string_lossy().into_owned())
+}
+
 #[tauri::command(async)]
 pub fn tandai_unggah(app: AppHandle, id: String, no: u64, tiktok: bool, sudah: bool) -> Result<(), String> {
     let folder = dir(&app, &id)?;

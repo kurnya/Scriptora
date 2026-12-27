@@ -8,7 +8,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [{ "title": "Scriptora", "width": 1200, "height": 800, "minWidth": 800, "minHeight": 560, "center": true }],
-    "security": { "csp": null }
+    "security": { "csp": null, "assetProtocol": { "enable": true, "scope": [] } }
   },
   "bundle": {
     "active": true,
