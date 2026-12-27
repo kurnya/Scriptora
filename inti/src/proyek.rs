@@ -93,7 +93,13 @@ fn catatan_video(dir: &Path) -> Vec<CatatVideo> {
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    isi.into_iter().filter(|c| v.join(&c.file).is_file()).collect()
+    let mut ada: Vec<CatatVideo> = isi.into_iter().filter(|c| !c.bab.is_empty() && v.join(&c.file).is_file()).collect();
+    // nomor tampilan selalu 1..n; `no` di berkas tetap, sebagai pengenal
+    ada.sort_by_key(|c| c.no);
+    for (i, c) in ada.iter_mut().enumerate() {
+        c.no = i as u64 + 1;
+    }
+    ada
 }
 
 fn stems(dir: &Path) -> Vec<String> {
@@ -411,6 +417,17 @@ mod uji {
         assert_eq!(daftar(&akar).len(), 1, "cadangan tidak tampil sebagai proyek");
         assert!(fs::read_dir(&akar).unwrap().flatten().any(|e| e.path().join("baru.txt").is_file()), "cadangan disimpan");
         assert!(baca_bab(&dir, "../x").is_err() && folder(&akar, "..").is_err());
+    }
+
+    #[test]
+    fn nomor_video_rapat_setelah_dihapus() {
+        let t = tempfile::tempdir().unwrap();
+        let v = t.path().join("audio/video");
+        tulis(v.join("b.mp4"), "x");
+        tulis(v.join("c.mp4"), "x");
+        tulis(v.join("daftar_video.json"), r#"[{"no":3,"file":"c.mp4","bab":["ch003"]},{"no":1,"file":"a.mp4","bab":["ch001"]},{"no":2,"file":"b.mp4","bab":["ch002"]}]"#);
+        let n: Vec<_> = catatan_video(t.path()).into_iter().map(|c| (c.no, c.file)).collect();
+        assert_eq!(n, [(1, "b.mp4".to_string()), (2, "c.mp4".to_string())]);
     }
 
     #[test]

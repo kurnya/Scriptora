@@ -93,10 +93,16 @@ fn main() {
             daftar_proyek, daftar_bab, baca_bab, audio_bab, gambar_maskot, buka_folder, hapus_proyek, ukuran_proyek,
             suara::info_suara, suara::simpan_suara, suara::simpan_kamus, suara::tambah_kunci, suara::ubah_kunci,
             suara::buat_mp3, suara::batal_mp3,
-            video::info_proyek, video::simpan_proyek, video::gambar_proyek, video::pratinjau_video, video::model_whisper, video::pilih_model, video::buat_video,
+            video::info_proyek, video::simpan_proyek, video::gambar_proyek, video::pratinjau_video, video::model_whisper, video::pasang_gpu, video::pilih_model, video::buat_video,
             video::batal_video, video::daftar_video, video::buat_thumbnail, video::simpan_desk, video::buat_deskripsi,
             video::model_teks, video::hapus_blok, video::info_profil, video::simpan_profil, video::gambar_profil, video::maskot_profil, video::impor_epub, video::buka_video
         ])
-        .run(tauri::generate_context!())
-        .expect("aplikasi gagal dijalankan");
+        .build(tauri::generate_context!())
+        .expect("aplikasi gagal dijalankan")
+        .run(|app, peristiwa| {
+            // aplikasi ditutup: hentikan mesin video, jangan biarkan Python terus bekerja sendirian
+            if matches!(peristiwa, tauri::RunEvent::Exit) && app.state::<video::TugasVideo>().0.load(std::sync::atomic::Ordering::SeqCst) {
+                let _ = video::batal_video(app.clone());
+            }
+        });
 }

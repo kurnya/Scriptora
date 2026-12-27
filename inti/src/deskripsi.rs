@@ -8,6 +8,8 @@ pub struct Setelan {
     pub desk_intro: String,
     pub desk_catatan: String,
     pub desk_tagar: String,
+    /// Kosong = lima tagar pertama dari `desk_tagar`.
+    pub desk_tagar_tiktok: String,
     pub desk_link: String,
     pub desk_sertakan_link: bool,
     /// Kosong = Flash terbaru.

@@ -11,6 +11,13 @@ function hitung() {
   hitungVideo(n);
 }
 
+// sesudah proses dimulai: lepas centang bab yang sudah dikirim
+function lepasCentang(stems) {
+  for (const c of document.querySelectorAll('.pilih:checked')) if (stems.includes(c.value)) c.checked = false;
+  for (const c of document.querySelectorAll('#daftarbab summary input')) if (!c.closest('details').querySelector('.pilih:checked')) c.checked = false;
+  hitung();
+}
+
 async function muatSuara(kamusJuga = true) {
   const untuk = id;
   try {
@@ -119,7 +126,7 @@ $('#buat').onclick = async () => {
   const stems = terpilih();
   aturSibuk(true);
   pesan('Sedang dibuat. Anda boleh tetap membaca.'); catat(`Membuat suara untuk ${stems.length} bab.`);
-  try { await invoke('buat_mp3', {id, stems}); } catch (e) { aturSibuk(false); pesan(String(e)); }
+  try { await invoke('buat_mp3', {id, stems}); lepasCentang(stems); } catch (e) { aturSibuk(false); pesan(String(e)); }
 };
 $('#batal').onclick = () => { invoke('batal_mp3'); $('#maju').textContent = 'Membatalkan…'; };
 

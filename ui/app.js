@@ -144,7 +144,14 @@ for (const n of ['timeupdate', 'durationchange', 'play', 'pause', 'emptied']) $(
 $('#main').onclick = () => { const a = $('#audio'); if (a.paused) a.play().catch(() => {}); else a.pause(); };
 $('#geser').oninput = () => { $('#audio').currentTime = $('#geser').value / 1000 * $('#audio').duration; segarkanPemutar(); };
 $('#bisu').onclick = () => { const m = $('#audio').muted = !$('#audio').muted; $('#bisu').ariaPressed = m; $('#bisu').textContent = m ? 'Bunyikan' : 'Bisukan'; };
-$('#laju').onchange = () => { $('#audio').playbackRate = +$('#laju').value; };
+function aturLaju(n) {
+  const v = Math.min(3, Math.max(0.5, Math.round((n || 1) * 100) / 100));
+  $('#laju').value = v.toFixed(2);
+  $('#audio').playbackRate = v;
+}
+$('#laju').onchange = () => aturLaju(parseFloat($('#laju').value.replace(',', '.')));
+$('#lambat').onclick = () => aturLaju(+$('#laju').value - 0.05);
+$('#cepat').onclick = () => aturLaju(+$('#laju').value + 0.05);
 async function muatProfil() {
   try {
     const p = await invoke('info_profil');

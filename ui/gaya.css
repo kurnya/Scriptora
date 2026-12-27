@@ -120,8 +120,12 @@ progress{width:100%;margin-top:8px;accent-color:var(--accent)}
 #geser::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#eef2ef var(--p,0%),#ffffff33 var(--p,0%))}
 #geser::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:#fff}
 #bisu{padding:0 10px;font-size:13px}
-#laju{border:0;border-radius:10px;min-height:36px;padding:0 8px;background:#ffffff1a;color:inherit}
-#laju option{color:var(--ink)}
+.laju{display:flex;align-items:center;flex:none;border-radius:999px;background:#ffffff14}
+.laju button{width:36px;min-height:36px;padding:0;border-radius:50%;font-size:18px}
+.laju span{display:flex;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+#laju{width:4ch;border:0;border-radius:6px;min-height:28px;padding:0;text-align:right;background:transparent;color:inherit;font:inherit}
+article p{text-align:justify}
+article h1,article h2{text-align:center}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #ketmodel{overflow-wrap:anywhere}
 #global{overflow:auto;padding:32px 40px}
@@ -176,3 +180,4 @@ button:not(:disabled):active{transform:translateY(1px)}
 #urutan li{display:flex;align-items:center;gap:6px;min-height:44px;border-bottom:1px solid var(--line)}
 #urutan span{flex:1;min-width:0;overflow-wrap:anywhere}
 #urutan button{width:36px;min-height:36px;padding:0}
+.platform [aria-pressed=true]{font-weight:600;box-shadow:inset 0 -2px 0 currentColor}

@@ -223,7 +223,9 @@ fn bahan(folder: &Path, stems: &[String]) -> Result<Vec<Value>, String> {
 
 #[tauri::command(async)]
 pub fn pratinjau_video(app: AppHandle, id: String, stem: String, i: i64, tampilan: Option<proyek::Tampilan>) -> Result<Value, String> {
+    let satu = tampilan.is_some(); // pratinjau pengaturan cukup satu halaman
     let mut t = dasar_dengan(&app, &id, tampilan)?;
+    t["satu"] = json!(satu);
     t["pilih"] = json!(bahan(&dir(&app, &id)?, &[stem])?);
     t["i"] = json!(i);
     mesin(&app, "pratinjau", &t, &|_| {})
@@ -318,11 +320,11 @@ fn baca_catatan(folder: &Path) -> Result<Vec<Value>, String> {
 }
 
 #[tauri::command(async)]
-pub fn simpan_desk(app: AppHandle, id: String, no: u64, teks: String) -> Result<(), String> {
+pub fn simpan_desk(app: AppHandle, id: String, no: u64, teks: String, tiktok: Option<bool>) -> Result<(), String> {
     let folder = dir(&app, &id)?;
     let mut catatan = baca_catatan(&folder)?;
     let c = catatan.iter_mut().find(|c| c["no"] == no).ok_or("Video itu tidak ada di daftar.")?;
-    c["desk"] = json!(teks);
+    c[if tiktok == Some(true) { "tiktok" } else { "desk" }] = json!(teks);
     simpan(&berkas_catatan(&folder), &serde_json::to_vec(&catatan).map_err(|e| e.to_string())?)
 }
 
@@ -366,8 +368,8 @@ pub fn buat_deskripsi(app: AppHandle, id: String, no: u64) -> Result<String, Str
     };
     let mut sesi = Sesi::baru(kunci, model, cfg.nama_kunci, kuota, &batal, &log);
     let desk = deskripsi::susun(&deskripsi::ringkas(&mut sesi, &deskripsi::susun_prompt(&isi))?, &s);
-    simpan_desk(app.clone(), id, no, desk.clone())?;
-    log(format!("Video {no}: deskripsi jadi."));
+    simpan_desk(app.clone(), id, no, desk.clone(), None)?;
+    log("Deskripsi video jadi.".into());
     Ok(desk)
 }
 
@@ -401,4 +403,70 @@ pub fn buka_video(app: AppHandle, id: String) -> Result<(), String> {
     let p = dir(&app, &id)?.join("audio/video");
     fs::create_dir_all(&p).map_err(|e| e.to_string())?;
     app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| format!("Tidak bisa membuka folder: {e}"))
+}
+
+/// Pasang ulang Whisper dengan Vulkan (GPU). Rilis PyPI tidak membawa sumber Vulkan, jadi dikompilasi dari GitHub.
+/// pip baru mengganti paket lama setelah kompilasi berhasil; kalau hasilnya tidak bisa dimuat, kembali ke CPU.
+#[tauri::command(async)]
+pub fn pasang_gpu(app: AppHandle, tugas: State<TugasVideo>) -> Result<String, String> {
+    let py = suara::python().ok_or("Python belum terpasang.")?;
+    let sdk = std::env::var("VULKAN_SDK").ok().filter(|p| Path::new(p).is_dir()).or_else(|| {
+        let mut ada: Vec<PathBuf> = fs::read_dir("C:\\VulkanSDK").ok()?.flatten().map(|e| e.path()).collect();
+        ada.sort();
+        Some(ada.pop()?.to_string_lossy().into_owned())
+    });
+    let sdk = sdk.ok_or("Vulkan SDK belum ditemukan. Jalankan: winget install KhronosGroup.VulkanSDK, lalu buka ulang aplikasi.")?;
+    if tugas.0.swap(true, Ordering::SeqCst) {
+        return Err("Tunggu pembuatan video selesai dulu.".into());
+    }
+    let log = |t: &str| {
+        let _ = app.emit("log-video", t);
+    };
+    let hasil = (|| {
+        let pip = ["-m", "pip", "install", "--force-reinstall", "--no-cache-dir", "--no-deps"];
+        let mut kompilasi = suara::perintah(&py);
+        kompilasi.args(pip).arg("git+https://github.com/absadiki/pywhispercpp@v1.5.3").env("GGML_VULKAN", "1").env("VULKAN_SDK", &sdk);
+        // folder sementara pendek: kompilasi shader Vulkan mudah melewati batas panjang jalur Windows
+        if cfg!(windows) && fs::create_dir_all("C:\\t").is_ok() {
+            kompilasi.env("TEMP", "C:\\t").env("TMP", "C:\\t");
+        }
+        log("Mengompilasi Whisper dengan GPU (Vulkan). Bisa 5-15 menit, jangan tutup aplikasi.");
+        jalankan_berlog(kompilasi, &log)?;
+        let mut cek = suara::perintah(&py);
+        cek.args(["-c", "from pywhispercpp.model import Model"]);
+        if let Err(e) = jalankan_berlog(cek, &log) {
+            log("Hasil kompilasi tidak bisa dimuat, mengembalikan versi CPU...");
+            let mut cpu = suara::perintah(&py);
+            cpu.args(pip).args(["--only-binary", ":all:", "pywhispercpp==1.5.3"]);
+            jalankan_berlog(cpu, &log)?;
+            return Err(e);
+        }
+        Ok("Whisper GPU terpasang. Berlaku mulai video berikutnya.".to_string())
+    })();
+    tugas.0.store(false, Ordering::SeqCst);
+    log(match &hasil {
+        Ok(t) => t,
+        Err(e) => e,
+    });
+    hasil
+}
+
+fn jalankan_berlog(mut p: std::process::Command, log: &dyn Fn(&str)) -> Result<(), String> {
+    let mut anak = p.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Python tidak bisa dijalankan: {e}"))?;
+    let galat = anak.stderr.take().unwrap();
+    let galat = std::thread::spawn(move || BufReader::new(galat).split(b'\n').map_while(Result::ok)
+        .map(|l| String::from_utf8_lossy(&l).trim_end().to_string()).collect::<Vec<_>>());
+    for l in BufReader::new(anak.stdout.take().unwrap()).split(b'\n').map_while(Result::ok) {
+        log(String::from_utf8_lossy(&l).trim_end());
+    }
+    let status = anak.wait().map_err(|e| e.to_string())?;
+    let galat = galat.join().unwrap_or_default();
+    if status.success() {
+        return Ok(());
+    }
+    // ujung pesan galat sudah cukup untuk tahu sebabnya
+    for l in &galat[galat.len().saturating_sub(40)..] {
+        log(l);
+    }
+    Err("Gagal. Rinciannya ada di Log, tab Video.".into())
 }

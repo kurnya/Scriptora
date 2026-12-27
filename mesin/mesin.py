@@ -70,9 +70,9 @@ def daftar(t):
     """t["bab"]: {stem: [judul, volume]}."""
     folder = Path(t["proyek"]) / "audio" / "video"
     hasil = []
-    for c in sorted(baca_catatan(folder), key=lambda c: -c["no"]):
-        if not c["bab"] or not (folder / c["file"]).is_file():
-            continue
+    ada = [c for c in sorted(baca_catatan(folder), key=lambda c: c["no"]) if c["bab"] and (folder / c["file"]).is_file()]
+    # "urut" (tampilan) selalu 1..n; "no" tetap, sebagai pengenal
+    for urut, c in reversed(list(enumerate(ada, 1))):
         bab = [t["bab"].get(s, [s, ""]) for s in c["bab"]]
         judul = [b[0] for b in bab]
         info = info_video(t["novel"], judul, [b[1] for b in bab])[0]
@@ -80,7 +80,7 @@ def daftar(t):
         for k, v in (("awalan", t["awalan"]), ("volume", info["volume"].replace("Volume", "Vol.")), ("chapter", info["bab"])):
             unggah = unggah.replace("{" + k + "}", v)
         unggah = " ".join(unggah.split())
-        hasil.append({"no": c["no"], "file": c["file"], "desk": c.get("desk", ""), "bab": judul,
+        hasil.append({"no": c["no"], "urut": urut, "file": c["file"], "desk": c.get("desk", ""), "tiktok": c.get("tiktok", ""), "bab": judul,
                       "stems": c["bab"], "judul": unggah})
     return hasil
 
@@ -99,7 +99,11 @@ def thumbnail(t):
 def pratinjau(t):
     """Satu layar dari bab pertama yang dipilih, plus contoh thumbnail."""
     b = t["pilih"][0]
-    halaman = video_bab.pratinjau(b["judul"], b["paragraf"], t["i"], b["volume"].partition(":")[0])
+    lihat = lambda i: video_bab.pratinjau(b["judul"], b["paragraf"], i, b["volume"].partition(":")[0])
+    halaman = lihat(t["i"])
+    # tata letak bab itu yang mahal; sekalian gambar halaman sekitarnya agar pindah halaman langsung tampil
+    halaman["lain"] = {j: lihat(j)["src"] for j in range(max(0, halaman["i"] - 3), min(halaman["total"], halaman["i"] + 10))
+                       if j != halaman["i"] and not t.get("satu")}
     info = info_video(t["novel"], [b["judul"]], [b["volume"]])[0]
     halaman["sampul"] = "data:image/jpeg;base64," + base64.b64encode(video_bab.thumbnail(info, True)).decode("ascii")
     return halaman

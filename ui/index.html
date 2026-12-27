@@ -89,6 +89,8 @@
             <div class="kotak">
               <label class="tegak">Model Whisper (untuk suara Gemini) <select id="modelwhisper"></select></label>
               <p><small id="ketmodel"></small></p>
+              <p><button id="pasanggpu">Aktifkan GPU</button></p>
+              <p><small id="ketgpu" role="status">Mengompilasi Whisper agar memakai kartu grafis. Butuh internet, Git, Visual Studio Build Tools (C++), dan Vulkan SDK.</small></p>
             </div>
           </div>
           <div class="kanan kotak">
@@ -110,7 +112,7 @@
             <p><small>Dicoba dari nomor 1. Kalau kuotanya habis atau gagal dihubungi, pindah ke nomor berikutnya.</small></p>
             <ol id="urutan"></ol>
             <p class="tombol"><select id="desk_model" aria-label="Tambah model"><option value="">+ Tambah model…</option></select><button id="muatmodel">Muat daftar</button></p>
-            <p><small id="ketmodel" role="status"></small></p>
+            <p><small id="ketmodelteks" role="status"></small></p>
           </div>
           <div class="kotak">
             <h2>Judul video</h2>
@@ -124,6 +126,7 @@
             <label class="tegak">Pembuka <textarea id="desk_intro" rows="4"></textarea></label>
             <label class="tegak">Catatan <textarea id="desk_catatan" rows="5"></textarea></label>
             <label class="tegak">Tagar <textarea id="desk_tagar" rows="3"></textarea></label>
+            <label class="tegak">Tagar TikTok (maksimal 5) <input id="desk_tagar_tiktok" placeholder="Kosong: 5 tagar pertama di atas"></label>
           </div>
           <div class="kotak">
             <h2>Dukungan</h2>
@@ -137,6 +140,8 @@
         <div id="rincian" hidden>
           <p class="balik"><button id="kedaftar">‹ Semua video</button></p>
           <h2 id="namavideo"></h2><p><small id="babvideo"></small></p>
+          <p class="tombol platform" role="group" aria-label="Deskripsi untuk"><button id="pilihyoutube" aria-pressed="true">YouTube</button><button id="pilihtiktok" aria-pressed="false">TikTok</button></p>
+          <div id="isiyoutube">
           <div class="kotak">
             <label class="tegak">Judul video <input id="judulvideo" readonly></label>
             <p><button id="salinjudul">Salin judul</button></p>
@@ -144,6 +149,12 @@
           <div class="kotak">
             <label class="tegak">Deskripsi <textarea id="desk" rows="14"></textarea></label>
             <p class="tombol"><button class="utama" id="buatdesk">Buat deskripsi</button><button id="simpandesk">Simpan</button><button id="salindesk">Salin</button><button id="keaturdesk2">Pengaturan</button></p>
+          </div>
+          </div>
+          <div id="isitiktok" class="kotak" hidden>
+            <label class="tegak">Caption TikTok <textarea id="tiktok" rows="12"></textarea></label>
+            <p><small id="hitungtiktok"></small></p>
+            <p class="tombol"><button class="utama" id="salintiktok">Salin</button><button id="simpantiktok">Simpan</button><button id="susuntiktok">Susun ulang</button><button id="keaturdesk3">Pengaturan</button></p>
           </div>
           <div class="kotak">
             <h2>Thumbnail</h2>
@@ -181,7 +192,11 @@
         <div class="garis"><span id="kini">0:00</span><input id="geser" type="range" min="0" max="1000" value="0" aria-label="Posisi audio" disabled><span id="lama">0:00</span></div>
       </div>
       <button id="bisu" aria-pressed="false">Bisukan</button>
-      <select id="laju" aria-label="Laju"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+      <div class="laju" role="group" aria-label="Kecepatan putar">
+        <button id="lambat" aria-label="Perlambat" title="Perlambat 0.05">−</button>
+        <span><input id="laju" inputmode="decimal" autocomplete="off" value="1.00" aria-label="Kecepatan, ketik angka">×</span>
+        <button id="cepat" aria-label="Percepat" title="Percepat 0.05">+</button>
+      </div>
       <audio id="audio"></audio>
     </div>
   </main>
