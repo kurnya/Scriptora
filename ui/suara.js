@@ -66,11 +66,21 @@ function aturSibuk(v) {
   sibuk = v; $('#batal').hidden = !v; if (!v) $('#maju').textContent = ''; hitung();
 }
 
-function catat(t) {
+let barisLog = [], bagianLog = '';
+function tampilLog() {
   const p = $('#isilog');
-  p.textContent = (p.textContent + `${new Date().toLocaleTimeString('id-ID')}  ${t}\n`).slice(-20000);
+  p.textContent = barisLog.filter((x) => !bagianLog || x.bagian === bagianLog).map((x) => x.teks).join('\n');
   p.scrollTop = p.scrollHeight;
 }
+function catat(t, bagian = 'suara') {
+  barisLog = [...barisLog, {bagian, teks: `${new Date().toLocaleTimeString('id-ID')}  ${t}`}].slice(-500);
+  tampilLog();
+}
+for (const b of document.querySelectorAll('#tablog button')) b.onclick = () => {
+  bagianLog = b.dataset.bagian;
+  for (const x of document.querySelectorAll('#tablog button')) x.ariaPressed = x === b;
+  tampilLog();
+};
 
 const TAB = {tabbaca: 'teks', tabsuara: 'suara', tabvideo: 'video', tabdaftar: 'daftarvideo', tabatur: 'atur'};
 function pindah(tab) {
@@ -81,7 +91,7 @@ function pindah(tab) {
 for (const t of Object.keys(TAB)) $('#' + t).onclick = () => { pindah(t); bukaTab(t); };
 $('#tombollog').onclick = () => { $('#log').hidden = !$('#log').hidden; };
 $('#tutuplog').onclick = () => { $('#log').hidden = true; };
-$('#bersihlog').onclick = () => { $('#isilog').textContent = ''; };
+$('#bersihlog').onclick = () => { barisLog = barisLog.filter((x) => bagianLog && x.bagian !== bagianLog); tampilLog(); };
 $('#pilihsuara').onchange = (e) => { if (cfg) { cfg.suara = e.target.value; simpanCfg(); } };
 $('#kecepatan').onchange = (e) => {
   if (!cfg) return;
@@ -108,6 +118,8 @@ $('#buat').onclick = async () => {
 $('#batal').onclick = () => { invoke('batal_mp3'); $('#maju').textContent = 'Membatalkan…'; };
 
 listen('log', (e) => catat(e.payload));
+listen('log-video', (e) => catat(e.payload, 'video'));
+listen('log-desk', (e) => catat(e.payload, 'deskripsi'));
 listen('suara', (e) => {
   const m = e.payload;
   $('#maju').textContent = `Bab ${m.i} dari ${m.n}`;

@@ -15,7 +15,7 @@
 
 <main id="global" class="layar" hidden>
   <div class="isiglobal">
-    <p><button id="tutupglobal">‹ Semua proyek</button></p>
+    <p class="balik"><button id="tutupglobal">‹ Semua proyek</button></p>
     <h1>Pengaturan global</h1>
   <div class="kotak">
     <h2>Profil</h2>
@@ -98,10 +98,41 @@
         </div>
       </section>
       <section id="daftarvideo" class="panel" hidden>
-        <div id="kepaladaftar"><h2>Daftar video</h2><button id="foldervideo">Buka folder video</button></div>
+        <div id="kepaladaftar"><h2>Daftar video</h2><button id="keaturdesk">Pengaturan deskripsi</button><button id="foldervideo">Buka folder video</button></div>
         <div id="kartuvideo"></div>
+        <div id="aturdesk" hidden>
+          <p class="balik"><button id="tutupaturdesk">‹ Semua video</button></p>
+          <h2>Pengaturan deskripsi</h2>
+          <p><small>Berlaku untuk proyek ini.</small></p>
+          <div class="kotak">
+            <h2>Model teks</h2>
+            <p class="tombol"><select id="desk_model" aria-label="Model teks"><option value="">Otomatis (Flash terbaru)</option></select><button id="muatmodel">Muat daftar</button></p>
+            <p><small id="ketmodel" role="status"></small></p>
+          </div>
+          <div class="kotak">
+            <h2>Judul video</h2>
+            <label class="tegak">Pola judul <input id="desk_judul" placeholder="{awalan} {volume} {chapter} • Versi BAHASA INDONESIA"></label>
+            <p><small>{awalan} = awalan proyek, {volume} = Vol. 1, {chapter} = Chapter 1-3</small></p>
+          </div>
+          <div class="kotak">
+            <h2>Templat deskripsi</h2>
+            <label class="tegak">Judul bagian ringkasan <input id="desk_label_isi" placeholder="Isi Bab:"></label>
+            <label class="tegak">Judul bagian novel <input id="desk_label_novel" placeholder="Novel Audio,"></label>
+            <label class="tegak">Pembuka <textarea id="desk_intro" rows="4"></textarea></label>
+            <label class="tegak">Catatan <textarea id="desk_catatan" rows="5"></textarea></label>
+            <label class="tegak">Tagar <textarea id="desk_tagar" rows="3"></textarea></label>
+          </div>
+          <div class="kotak">
+            <h2>Dukungan</h2>
+            <label><input type="checkbox" class="saklar" id="desk_sertakan_link"> Sertakan link dukungan</label>
+            <label class="tegak">Kalimat ajakan <input id="desk_ajakan" placeholder="Yang mau support untuk beli kopi atau gorengan:"></label>
+            <label class="tegak">Link dukungan <input id="desk_link"></label>
+          </div>
+          <p class="tombol"><button class="utama" id="simpandeskatur">Simpan pengaturan</button></p>
+          <p id="pesandesk" role="status"></p>
+        </div>
         <div id="rincian" hidden>
-          <p><button id="kedaftar">‹ Semua video</button></p>
+          <p class="balik"><button id="kedaftar">‹ Semua video</button></p>
           <h2 id="namavideo"></h2><p><small id="babvideo"></small></p>
           <div class="kotak">
             <label class="tegak">Judul video <input id="judulvideo" readonly></label>
@@ -109,7 +140,7 @@
           </div>
           <div class="kotak">
             <label class="tegak">Deskripsi <textarea id="desk" rows="14"></textarea></label>
-            <p class="tombol"><button class="utama" id="buatdesk">Buat deskripsi</button><button id="simpandesk">Simpan</button><button id="salindesk">Salin</button></p>
+            <p class="tombol"><button class="utama" id="buatdesk">Buat deskripsi</button><button id="simpandesk">Simpan</button><button id="salindesk">Salin</button><button id="keaturdesk2">Pengaturan</button></p>
           </div>
           <div class="kotak">
             <h2>Thumbnail</h2>
@@ -132,16 +163,11 @@
         <label>Nama di bawah halaman <input id="nama_tanda" maxlength="40"></label>
         <label>Detik per gambar di akhir video (0 = tanpa) <input type="number" id="detik_gambar" min="0" max="30" step="0.5"></label>
         <p><button id="warnabawaan">Kembalikan warna bawaan</button></p>
-        </div>
-        <div class="kotak">
-        <h2>Deskripsi video</h2>
-        <label class="tegak">Pembuka <textarea id="desk_intro" rows="4"></textarea></label>
-        <label class="tegak">Catatan <textarea id="desk_catatan" rows="5"></textarea></label>
-        <label class="tegak">Tagar <textarea id="desk_tagar" rows="3"></textarea></label>
-        <label><input type="checkbox" id="desk_sertakan_link"> Sertakan link dukungan</label>
-        <label class="tegak">Link dukungan <input id="desk_link"></label>
-        <label>Model teks <select id="desk_model"><option value="">Otomatis (Flash terbaru)</option></select> <button id="muatmodel">Muat daftar</button></label>
         <p><button class="utama" id="simpanatur">Simpan pengaturan</button> <span id="pesanatur" role="status"></span></p>
+        </div>
+        <div class="kotak" id="pratinjauatur">
+          <h2>Pratinjau <small id="ketpratinjau" role="status"></small></h2>
+          <div class="contoh"><figure><img id="aturlayar" alt="Contoh halaman video" hidden><figcaption>Halaman video</figcaption></figure><figure><img id="atursampul" alt="Contoh thumbnail" hidden><figcaption>Thumbnail</figcaption></figure></div>
         </div>
       </section>
     </div>
@@ -165,6 +191,7 @@
 </dialog>
 <aside id="log" hidden aria-label="Log">
   <header><b>Log</b><button id="bersihlog">Bersihkan</button><button id="tutuplog">Kecilkan</button></header>
+  <nav id="tablog" aria-label="Bagian log"><button data-bagian="" aria-pressed="true">Semua</button><button data-bagian="suara" aria-pressed="false">Suara</button><button data-bagian="video" aria-pressed="false">Video</button><button data-bagian="deskripsi" aria-pressed="false">Deskripsi</button></nav>
   <pre id="isilog"></pre>
 </aside>
 <script src="app.js"></script>

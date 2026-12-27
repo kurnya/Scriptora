@@ -3,6 +3,8 @@ const {listen} = window.__TAURI__.event;
 const $ = (s) => document.querySelector(s);
 const el = (tag, prop = {}, ...anak) => { const e = Object.assign(document.createElement(tag), prop); e.append(...anak); return e; };
 let id = '', aktif = '', urlAudio = '';
+// Bila jalur IPC utama Tauri gagal, byte dari Rust tiba sebagai daftar angka, bukan ArrayBuffer.
+const urlBerkas = (data, type) => URL.createObjectURL(new Blob([new Uint8Array(data)], {type}));
 const status = (t) => { $('#status').textContent = t; };
 
 async function tampilProyek() {
@@ -11,8 +13,9 @@ async function tampilProyek() {
     $('#kisi').replaceChildren();
     for (const p of daftar) {
       const sampul = el('span', {className: 'sampul', textContent: p.info.nama.slice(0, 2).toUpperCase()});
+      const inisial = sampul.textContent;
       if (p.maskot) invoke('gambar_maskot', {id: p.id}).then((b) => sampul.replaceChildren(
-        el('img', {alt: '', src: URL.createObjectURL(new Blob([b], {type: 'image/png'}))}))).catch(() => {});
+        el('img', {alt: '', src: urlBerkas(b, 'image/png'), onerror: () => { sampul.textContent = inisial; status(`Sampul ${p.info.nama} tidak bisa ditampilkan.`); }}))).catch((e) => status(String(e)));
       $('#kisi').append(el('div', {className: 'wadah'},
         el('button', {className: 'kartu', onclick: () => buka(p)}, sampul,
           el('span', {className: 'ket'}, el('b', {textContent: p.info.nama}), el('small', {textContent: `${p.audio} audio · ${p.video} video`}))),
@@ -79,7 +82,7 @@ async function pilih(b, tombol) {
     if (b.status !== 'mp3') { $('#judulaudio').textContent = `${b.judul}: belum ada audio`; return; }
     const data = await invoke('audio_bab', {id, stem: b.stem});
     if (aktif !== b.stem) return;
-    urlAudio = URL.createObjectURL(new Blob([data], {type: 'audio/mpeg'}));
+    urlAudio = urlBerkas(data, 'audio/mpeg');
     $('#audio').src = urlAudio;
     $('#audio').playbackRate = +$('#laju').value;
     $('#judulaudio').textContent = b.judul;
@@ -147,7 +150,7 @@ async function muatProfil() {
     const p = await invoke('info_profil');
     $('#namapena').value = p.nama_pena;
     $('#maskotprofil').hidden = !p.maskot;
-    if (p.maskot) $('#maskotprofil').src = URL.createObjectURL(new Blob([await invoke('maskot_profil')], {type: 'image/png'}));
+    if (p.maskot) $('#maskotprofil').src = urlBerkas(await invoke('maskot_profil'), 'image/png');
   } catch (e) { $('#pesanprofil').textContent = String(e); }
 }
 async function ubahProfil(perintah, arg) {

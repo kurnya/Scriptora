@@ -76,8 +76,10 @@ def daftar(t):
         bab = [t["bab"].get(s, [s, ""]) for s in c["bab"]]
         judul = [b[0] for b in bab]
         info = info_video(t["novel"], judul, [b[1] for b in bab])[0]
-        unggah = " ".join(x for x in (t["awalan"], info["volume"].replace("Volume", "Vol."), info["bab"],
-                                      "\u2022 Versi BAHASA INDONESIA") if x)
+        unggah = t.get("pola_judul") or "{awalan} {volume} {chapter} \u2022 Versi BAHASA INDONESIA"
+        for k, v in (("awalan", t["awalan"]), ("volume", info["volume"].replace("Volume", "Vol.")), ("chapter", info["bab"])):
+            unggah = unggah.replace("{" + k + "}", v)
+        unggah = " ".join(unggah.split())
         hasil.append({"no": c["no"], "file": c["file"], "desk": c.get("desk", ""), "bab": judul,
                       "stems": c["bab"], "judul": unggah})
     return hasil

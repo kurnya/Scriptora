@@ -12,6 +12,11 @@ pub struct Setelan {
     pub desk_sertakan_link: bool,
     /// Kosong = Flash terbaru.
     pub desk_model: String,
+    // templat; kosong = bawaan
+    pub desk_judul: String,
+    pub desk_label_isi: String,
+    pub desk_label_novel: String,
+    pub desk_ajakan: String,
 }
 
 const TAGAR_LAMA: &str = "#lordofthemysteries #lotm #novel #audiobook #donghua #anime #fyp #fantasy #horror #mystery #manhua";
@@ -71,13 +76,38 @@ pub fn susun_prompt(bab: &[(String, String)]) -> String {
 }
 
 pub fn susun(ringkasan: &str, s: &Setelan) -> String {
-    let mut bagian = vec!["Isi Bab:", ringkasan.trim(), "Novel Audio,", s.desk_intro.trim(), s.desk_catatan.trim()];
+    let atau = |isi: &str, bawaan: &'static str| if isi.trim().is_empty() { bawaan.to_string() } else { isi.trim().to_string() };
+    let label_isi = atau(&s.desk_label_isi, "Isi Bab:");
+    let label_novel = atau(&s.desk_label_novel, "Novel Audio,");
+    let ajakan = atau(&s.desk_ajakan, "Yang mau support untuk beli kopi atau gorengan:");
+    let mut bagian = vec![label_isi.as_str(), ringkasan.trim(), label_novel.as_str(), s.desk_intro.trim(), s.desk_catatan.trim()];
     if s.desk_sertakan_link && !s.desk_link.trim().is_empty() {
-        bagian.extend(["Yang mau support untuk beli kopi atau gorengan:", s.desk_link.trim()]);
+        bagian.extend([ajakan.as_str(), s.desk_link.trim()]);
     }
     bagian.push(s.desk_tagar.trim());
     bagian.retain(|b| !b.is_empty());
     bagian.join("\n\n")
+}
+
+/// Semua model Gemini yang bisa menulis teks, untuk dipilih sendiri (termasuk Pro, preview, dan nama sandi).
+pub fn semua_model_teks(kunci: &str) -> Result<Vec<String>, String> {
+    let data = gemini::panggil(kunci, "/models?pageSize=1000", None).map_err(|e| format!("Gagal mengambil daftar model: {e:?}"))?;
+    Ok(saring_teks(&data))
+}
+
+fn saring_teks(data: &serde_json::Value) -> Vec<String> {
+    const BUKAN_TEKS: [&str; 9] = ["tts", "image", "live", "audio", "embedding", "transcribe", "translate", "robotics", "computer-use"];
+    let mut hasil: Vec<String> = data["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["supportedGenerationMethods"].as_array().map_or(true, |a| a.iter().any(|x| x == "generateContent")))
+        .filter_map(|m| m["name"].as_str()?.strip_prefix("models/"))
+        .filter(|n| n.starts_with("gemini-") && !BUKAN_TEKS.iter().any(|b| n.contains(b)))
+        .map(String::from)
+        .collect();
+    hasil.sort_by(|a, b| b.cmp(a));
+    hasil
 }
 
 /// Model teks Flash yang tersedia bagi key ini, terbaru dulu (yang biasa sebelum lite).
@@ -126,6 +156,13 @@ mod uji {
     use super::*;
 
     #[test]
+    fn daftar_model_hanya_teks() {
+        let m = |n: &str| serde_json::json!({ "name": format!("models/{n}"), "supportedGenerationMethods": ["generateContent"] });
+        let data = serde_json::json!({ "models": [m("gemini-3.5-flash-lite"), m("gemini-4-hydrogen"), m("gemini-3.8-flash-tts"), m("gemma-4-31b-it"), m("gemini-3.8-flash")] });
+        assert_eq!(saring_teks(&data), ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+    }
+
+    #[test]
     fn susunan_dan_setelan_lama() {
         let mut s = bawaan("Lord of the Mysteries", "");
         s = dari_lama(s, &serde_json::json!({"desk_intro": "intro saya", "desk_tagar": TAGAR_LAMA}));
@@ -133,5 +170,7 @@ mod uji {
         assert!(s.desk_tagar.contains("#fyp") && s.desk_tagar.contains("#kleinmoretti"));
         let d = susun("• satu", &s);
         assert!(d.starts_with("Isi Bab:\n\n• satu\n\nNovel Audio,") && !d.contains("support"));
+        s.desk_label_isi = "Ringkasan:".into();
+        assert!(susun("• satu", &s).starts_with("Ringkasan:\n\n• satu\n\nNovel Audio,"));
     }
 }

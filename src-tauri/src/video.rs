@@ -70,8 +70,18 @@ fn mesin(app: &AppHandle, perintah: &str, tugas: &Value, baris: &dyn Fn(&Value))
 
 /// Bagian tugas yang sama untuk semua perintah.
 fn dasar(app: &AppHandle, id: &str) -> Result<Value, String> {
+    dasar_dengan(app, id, None)
+}
+
+/// `coba`: tampilan yang sedang diatur tapi belum disimpan (pratinjau).
+fn dasar_dengan(app: &AppHandle, id: &str, coba: Option<proyek::Tampilan>) -> Result<Value, String> {
     let folder = dir(app, id)?;
-    let info = proyek::info(&folder)?;
+    let mut info = proyek::info(&folder)?;
+    if let Some(mut t) = coba {
+        periksa(&t)?;
+        t.latar_gambar = info.tampilan.latar_gambar;
+        info.tampilan = t;
+    }
     let bab: HashMap<String, (String, String)> = proyek::daftar_bab(&folder).into_iter().map(|b| (b.stem, (b.judul, b.vol))).collect();
     Ok(json!({ "proyek": folder, "novel": info.nama, "awalan": info.awalan, "tampilan": tampilan_mesin(&akar(app)?, &folder, &info), "bab": bab,
                "folder_model": pasang().map_or(akar(app)?, |d| d).join("model"),
@@ -117,17 +127,22 @@ pub fn info_proyek(app: AppHandle, id: String) -> Result<Value, String> {
                "nama_pena": proyek::profil(&akar(&app)?).nama_pena }))
 }
 
+fn periksa(t: &proyek::Tampilan) -> Result<(), String> {
+    let warna = |w: &str| w.len() == 7 && w.starts_with('#') && w[1..].chars().all(|c| c.is_ascii_hexdigit());
+    if ![&t.latar, &t.tinta, &t.redup].iter().all(|w| warna(w)) {
+        return Err("Warna tidak sah.".into());
+    }
+    if !t.fon.is_empty() && !FON.iter().any(|f| f.1 == t.fon) {
+        return Err("Fon tidak dikenal.".into());
+    }
+    Ok(())
+}
+
 #[tauri::command(async)]
 pub fn simpan_proyek(app: AppHandle, id: String, tampilan: proyek::Tampilan, deskripsi: Setelan) -> Result<(), String> {
     let folder = dir(&app, &id)?;
     let mut info = proyek::info(&folder)?;
-    let warna = |w: &str| w.len() == 7 && w.starts_with('#') && w[1..].chars().all(|c| c.is_ascii_hexdigit());
-    if ![&tampilan.latar, &tampilan.tinta, &tampilan.redup].iter().all(|w| warna(w)) {
-        return Err("Warna tidak sah.".into());
-    }
-    if !tampilan.fon.is_empty() && !FON.iter().any(|f| f.1 == tampilan.fon) {
-        return Err("Fon tidak dikenal.".into());
-    }
+    periksa(&tampilan)?;
     info.tampilan = tampilan;
     info.tampilan.detik_gambar = info.tampilan.detik_gambar.clamp(0.0, 30.0);
     info.deskripsi = Some(deskripsi);
@@ -207,8 +222,8 @@ fn bahan(folder: &Path, stems: &[String]) -> Result<Vec<Value>, String> {
 }
 
 #[tauri::command(async)]
-pub fn pratinjau_video(app: AppHandle, id: String, stem: String, i: i64) -> Result<Value, String> {
-    let mut t = dasar(&app, &id)?;
+pub fn pratinjau_video(app: AppHandle, id: String, stem: String, i: i64, tampilan: Option<proyek::Tampilan>) -> Result<Value, String> {
+    let mut t = dasar_dengan(&app, &id, tampilan)?;
     t["pilih"] = json!(bahan(&dir(&app, &id)?, &[stem])?);
     t["i"] = json!(i);
     mesin(&app, "pratinjau", &t, &|_| {})
@@ -260,7 +275,7 @@ pub fn buat_video(app: AppHandle, tugas: State<TugasVideo>, id: String, stems: V
     std::thread::spawn(move || {
         let hasil = mesin(&app, "video", &t, &|v| {
             if let Some(l) = v.get("log") {
-                let _ = app.emit("log", l.as_str());
+                let _ = app.emit("log-video", l.as_str());
             } else {
                 let _ = app.emit("video-maju", v.get("progres"));
             }
@@ -270,7 +285,7 @@ pub fn buat_video(app: AppHandle, tugas: State<TugasVideo>, id: String, stems: V
             Err(e) if e == "DIBATALKAN" => "Video dibatalkan.".into(),
             Err(e) => format!("Gagal membuat video: {e}"),
         };
-        let _ = app.emit("log", &pesan);
+        let _ = app.emit("log-video", &pesan);
         jalan.store(false, Ordering::SeqCst);
         let _ = app.emit("video-selesai", pesan);
     });
@@ -279,7 +294,10 @@ pub fn buat_video(app: AppHandle, tugas: State<TugasVideo>, id: String, stems: V
 
 #[tauri::command(async)]
 pub fn daftar_video(app: AppHandle, id: String) -> Result<Value, String> {
-    mesin(&app, "daftar", &dasar(&app, &id)?, &|_| {})
+    let mut t = dasar(&app, &id)?;
+    let folder = dir(&app, &id)?;
+    t["pola_judul"] = json!(setelan(&folder, &proyek::info(&folder)?).desk_judul);
+    mesin(&app, "daftar", &t, &|_| {})
 }
 
 #[tauri::command(async)]
@@ -343,11 +361,12 @@ pub fn buat_deskripsi(app: AppHandle, id: String, no: u64) -> Result<String, Str
     let kuota = berkas_bersama(&app, &id, "kuota_gemini.json", "kuota_gemini.json")?;
     let batal = AtomicBool::new(false);
     let log = |t: String| {
-        let _ = app.emit("log", t);
+        let _ = app.emit("log-desk", t);
     };
     let mut sesi = Sesi::baru(kunci, model, cfg.nama_kunci, kuota, &batal, &log);
     let desk = deskripsi::susun(&deskripsi::ringkas(&mut sesi, &deskripsi::susun_prompt(&isi))?, &s);
     simpan_desk(app.clone(), id, no, desk.clone())?;
+    log(format!("Video {no}: deskripsi jadi."));
     Ok(desk)
 }
 
@@ -355,7 +374,7 @@ pub fn buat_deskripsi(app: AppHandle, id: String, no: u64) -> Result<String, Str
 pub fn model_teks() -> Result<Vec<String>, String> {
     let mut hasil = Ok(Vec::new());
     for k in daftar_kunci()? {
-        hasil = deskripsi::model_teks(&k);
+        hasil = deskripsi::semua_model_teks(&k);
         if hasil.is_ok() {
             break;
         }

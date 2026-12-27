@@ -60,7 +60,7 @@ function aturVideoSibuk(v) {
 
 async function muatDaftar() {
   const untuk = id;
-  $('#rincian').hidden = true; $('#kartuvideo').hidden = $('#kepaladaftar').hidden = false;
+  $('#rincian').hidden = $('#aturdesk').hidden = true; $('#kartuvideo').hidden = $('#kepaladaftar').hidden = false;
   $('#kartuvideo').replaceChildren(el('p', {textContent: 'Memuat…'}));
   try {
     const daftar = await invoke('daftar_video', {id: untuk});
@@ -95,7 +95,7 @@ async function sampul(tegak) {
 }
 
 const WARNA = ['latar', 'tinta', 'redup'];
-const DESK = ['desk_intro', 'desk_catatan', 'desk_tagar', 'desk_link'];
+const DESK = ['desk_intro', 'desk_catatan', 'desk_tagar', 'desk_link', 'desk_judul', 'desk_label_isi', 'desk_label_novel', 'desk_ajakan'];
 
 function isiAtur() {
   const t = atur.tampilan, d = atur.deskripsi;
@@ -105,11 +105,40 @@ function isiAtur() {
   teksDi('#ketsampul', atur.sampul ? 'Gambar sendiri' : '');
   $('#fon').replaceChildren(el('option', {value: '', textContent: 'Georgia (bawaan)'}), ...atur.fon.map(([nama, berkas]) => el('option', {value: berkas, textContent: nama})));
   $('#fon').value = t.fon;
-  for (const k of DESK) $('#' + k).value = d[k];
+  for (const k of DESK) $('#' + k).value = d[k] || '';
   $('#desk_sertakan_link').checked = d.desk_sertakan_link;
   if (d.desk_model && ![...$('#desk_model').options].some((o) => o.value === d.desk_model)) $('#desk_model').append(el('option', {value: d.desk_model, textContent: d.desk_model}));
   $('#desk_model').value = d.desk_model;
+  jadwalPratinjau(0);
 }
+
+function isianTampilan() {
+  const t = {...atur.tampilan, fon: $('#fon').value, nama_tanda: $('#nama_tanda').value.trim(), detik_gambar: Math.max(0, Math.min(30, +$('#detik_gambar').value || 0))};
+  for (const k of WARNA) t[k] = $('#' + k).value;
+  return t;
+}
+
+// ditunda sebentar: memilih warna memicu banyak perubahan, sedangkan tiap pratinjau menjalankan mesin
+let tundaPratinjau = 0, urutPratinjau = 0;
+function jadwalPratinjau(tunda = 400) {
+  clearTimeout(tundaPratinjau);
+  tundaPratinjau = setTimeout(pratinjauAtur, tunda);
+}
+
+async function pratinjauAtur() {
+  if (!atur || $('#atur').hidden) return;
+  const stem = stemPratinjau(), untuk = id, urut = ++urutPratinjau;
+  $('#aturlayar').hidden = $('#atursampul').hidden = !stem;
+  if (!stem) { teksDi('#ketpratinjau', 'Belum ada bab.'); return; }
+  teksDi('#ketpratinjau', 'Menyiapkan…');
+  try {
+    const p = await invoke('pratinjau_video', {id: untuk, stem, i: 0, tampilan: isianTampilan()});
+    if (untuk !== id || urut !== urutPratinjau) return;
+    $('#aturlayar').src = p.src; $('#atursampul').src = p.sampul;
+    teksDi('#ketpratinjau', bar.get(stem)?.judul || '');
+  } catch (e) { if (urut === urutPratinjau) teksDi('#ketpratinjau', String(e)); }
+}
+for (const k of ['latar', 'tinta', 'redup', 'fon', 'nama_tanda']) $('#' + k).addEventListener('input', () => jadwalPratinjau());
 
 async function muatAtur() {
   const untuk = id;
@@ -120,10 +149,21 @@ async function muatAtur() {
   } catch (e) { atur = null; teksDi('#pesanatur', String(e)); }
 }
 
+async function bukaAturDesk() {
+  await muatAtur();
+  for (const s of ['#rincian', '#kartuvideo', '#kepaladaftar']) $(s).hidden = true;
+  $('#aturdesk').hidden = false; teksDi('#pesandesk', atur ? '' : 'Pengaturan tidak bisa dibaca.'); $('#isi').scrollTop = 0;
+  if (atur) $('#muatmodel').click();
+}
+$('#keaturdesk').onclick = $('#keaturdesk2').onclick = bukaAturDesk;
+$('#tutupaturdesk').onclick = muatDaftar;
+$('#simpandeskatur').onclick = async () => {
+  teksDi('#pesandesk', await simpanAtur() ? 'Tersimpan.' : $('#pesanatur').textContent);
+};
+
 async function simpanAtur() {
   if (!atur) return false;
-  const tampilan = {...atur.tampilan, fon: $('#fon').value, nama_tanda: $('#nama_tanda').value.trim(), detik_gambar: Math.max(0, Math.min(30, +$('#detik_gambar').value || 0))};
-  for (const k of WARNA) tampilan[k] = $('#' + k).value;
+  const tampilan = isianTampilan();
   const deskripsi = {...atur.deskripsi, desk_sertakan_link: $('#desk_sertakan_link').checked, desk_model: $('#desk_model').value};
   for (const k of DESK) deskripsi[k] = $('#' + k).value;
   try {
@@ -146,13 +186,13 @@ $('#buatvideo').onclick = async () => {
   const stems = terpilih();
   aturVideoSibuk(true);
   $('#majuvideo').removeAttribute('value');
-  teksDi('#pesanvideo', 'Video sedang dibuat. Anda boleh tetap membaca.'); catat(`Membuat video dari ${stems.length} bab.`);
+  teksDi('#pesanvideo', 'Video sedang dibuat. Anda boleh tetap membaca.'); catat(`Membuat video dari ${stems.length} bab.`, 'video');
   try { await invoke('buat_video', {id, stems}); } catch (e) { aturVideoSibuk(false); teksDi('#pesanvideo', String(e)); }
 };
 $('#batalvideo').onclick = () => { invoke('batal_video').then(() => teksDi('#pesanvideo', 'Membatalkan…')).catch((e) => teksDi('#pesanvideo', String(e))); };
 $('#sebelum').onclick = () => { halaman = Math.max(0, halaman - 1); pratinjau(); };
 $('#sesudah').onclick = () => { halaman += 1; pratinjau(); };
-$('#foldervideo').onclick = () => invoke('buka_video', {id}).catch((e) => catat(String(e)));
+$('#foldervideo').onclick = () => invoke('buka_video', {id}).catch((e) => catat(String(e), 'video'));
 $('#kedaftar').onclick = muatDaftar;
 $('#salinjudul').onclick = () => salin($('#judulvideo').value);
 $('#salindesk').onclick = () => salin($('#desk').value);
@@ -166,7 +206,7 @@ $('#buatdesk').onclick = async () => {
   try {
     v.desk = await invoke('buat_deskripsi', {id, no: v.no});
     if (dipilih === v) { $('#desk').value = v.desk; teksDi('#pesandaftar', 'Deskripsi jadi dan tersimpan.'); }
-  } catch (e) { teksDi('#pesandaftar', String(e)); catat(String(e)); } finally { $('#buatdesk').disabled = false; }
+  } catch (e) { teksDi('#pesandaftar', String(e)); catat(String(e), 'deskripsi'); } finally { $('#buatdesk').disabled = false; }
 };
 $('#sampultegak').onclick = () => sampul(true);
 $('#sampullebar').onclick = () => sampul(false);
@@ -177,15 +217,16 @@ $('#pilihsampul').onclick = (e) => { e.preventDefault(); gambar('sampul', false)
 $('#hapussampul').onclick = (e) => { e.preventDefault(); gambar('sampul', true); };
 $('#pilihmaskot').onclick = (e) => { e.preventDefault(); gambar('maskot', false); };
 $('#hapusmaskot').onclick = (e) => { e.preventDefault(); gambar('maskot', true); };
-$('#warnabawaan').onclick = () => { $('#latar').value = '#f6f3ec'; $('#tinta').value = '#2b302d'; $('#redup').value = '#7a7f78'; teksDi('#pesanatur', 'Tekan Simpan pengaturan.'); };
+$('#warnabawaan').onclick = () => { $('#latar').value = '#f6f3ec'; $('#tinta').value = '#2b302d'; $('#redup').value = '#7a7f78'; teksDi('#pesanatur', 'Tekan Simpan pengaturan.'); jadwalPratinjau(); };
 $('#muatmodel').onclick = async (e) => {
   e.preventDefault();
+  teksDi('#ketmodel', 'Memuat daftar dari Google…');
   try {
     const m = await invoke('model_teks'), kini = $('#desk_model').value;
-    $('#desk_model').replaceChildren(el('option', {value: '', textContent: 'Otomatis (Flash terbaru)'}), ...m.map((x) => el('option', {value: x, textContent: x})));
-    $('#desk_model').value = m.includes(kini) ? kini : '';
-    teksDi('#pesanatur', m.length ? 'Daftar model dimuat.' : 'Tidak ada model (cek API key).');
-  } catch (err) { teksDi('#pesanatur', String(err)); }
+    $('#desk_model').replaceChildren(el('option', {value: '', textContent: 'Otomatis (Flash terbaru)'}), ...[...new Set([...m, kini].filter(Boolean))].map((x) => el('option', {value: x, textContent: x})));
+    $('#desk_model').value = kini;
+    teksDi('#ketmodel', m.length ? `${m.length} model dari Google.` : 'Tidak ada model (cek API key).');
+  } catch (err) { teksDi('#ketmodel', String(err)); }
 };
 listen('video-maju', (e) => {
   const [i, n, ket] = e.payload;
