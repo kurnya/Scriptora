@@ -11,7 +11,7 @@ function hitungVideo(n) {
 function bukaTab(t) {
   // proyek lain: buang sisa tampilan proyek sebelumnya
   if (untukProyek !== id) { untukProyek = id; atur = null; dipilih = null; halaman = 0; for (const s of ['#layar', '#sampulcontoh', '#sampul']) $(s).hidden = true; teksDi('#layarke', ''); }
-  if (t === 'tabvideo') { halaman = 0; simpanan = null; pratinjau(); muatModel(); }
+  if (t === 'tabvideo') { halaman = 0; simpanan = null; pratinjau(); muatModel(); cekGpu(); }
   if (t === 'tabdaftar') muatDaftar();
   if (t === 'tabatur') muatAtur();
 }
@@ -36,10 +36,16 @@ $('#modelwhisper').onchange = async () => {
   try { await invoke('pilih_model', {model: $('#modelwhisper').value}); } catch (e) { teksDi('#ketmodel', String(e)); }
 };
 
+async function cekGpu() {
+  const ada = await invoke('cek_gpu').catch(() => false);
+  $('#pasanggpu').hidden = ada;
+  if (ada) teksDi('#ketgpu', '✓ GPU sudah terpasang. Whisper memakai kartu grafis (Vulkan).');
+}
+
 $('#pasanggpu').onclick = async () => {
   $('#pasanggpu').disabled = true;
   teksDi('#ketgpu', 'Mengompilasi, bisa 5-15 menit. Lihat kemajuannya di Log, tab Video.');
-  try { teksDi('#ketgpu', await invoke('pasang_gpu')); } catch (e) { teksDi('#ketgpu', String(e)); } finally { $('#pasanggpu').disabled = false; }
+  try { teksDi('#ketgpu', await invoke('pasang_gpu')); } catch (e) { teksDi('#ketgpu', String(e)); } finally { $('#pasanggpu').disabled = false; cekGpu(); }
 };
 
 // bab yang dicentang; kalau belum ada, bab yang sedang dibuka, lalu bab pertama

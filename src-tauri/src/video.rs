@@ -417,6 +417,20 @@ pub fn buka_video(app: AppHandle, id: String) -> Result<(), String> {
 
 /// Pasang ulang Whisper dengan Vulkan (GPU). Rilis PyPI tidak membawa sumber Vulkan, jadi dikompilasi dari GitHub.
 /// pip baru mengganti paket lama setelah kompilasi berhasil; kalau hasilnya tidak bisa dimuat, kembali ke CPU.
+// cukup lihat berkasnya, tanpa memuat Whisper
+const CEK_GPU: &str = "
+import importlib.util, pathlib
+p = pathlib.Path(importlib.util.find_spec('_pywhispercpp').origin)
+ada = any(p.parent.glob('*ggml*vulkan*')) or any(p.parent.glob('pywhispercpp.libs/*ggml*vulkan*'))
+print(int(ada or b'ggml_vulkan' in p.read_bytes()))
+";
+
+#[tauri::command(async)]
+pub fn cek_gpu() -> bool {
+    let Some(py) = suara::python() else { return false };
+    suara::perintah(&py).args(["-c", CEK_GPU]).output().is_ok_and(|o| o.stdout.starts_with(b"1"))
+}
+
 #[tauri::command(async)]
 pub fn pasang_gpu(app: AppHandle, tugas: State<TugasVideo>) -> Result<String, String> {
     let py = suara::python().ok_or("Python belum terpasang.")?;
