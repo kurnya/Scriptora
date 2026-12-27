@@ -181,14 +181,7 @@ pub fn hapus(akar: &Path, id: &str) -> Result<(), String> {
 
 pub fn info(dir: &Path) -> Result<Info, String> {
     let p = dir.join("proyek.json");
-    let mut i: Info = serde_json::from_slice(&fs::read(&p).map_err(galat("Gagal membaca", &p))?).map_err(galat("Rusak", &p))?;
-    // proyek yang disalin sebelum ada pengaturan tampilan tetap memakai identitas lamanya
-    if i.tampilan.nama_tanda.is_empty() && dir.join("maskot.png").is_file() && i.nama.to_lowercase().contains("lord of the mysteries") {
-        let mentah: serde_json::Value = serde_json::from_slice(&fs::read(&p).unwrap_or_default()).unwrap_or_default();
-        if mentah.get("tampilan").is_none() {
-            i.tampilan.nama_tanda = "Nara Quill".into();
-        }
-    }
+    let i: Info = serde_json::from_slice(&fs::read(&p).map_err(galat("Gagal membaca", &p))?).map_err(galat("Rusak", &p))?;
     Ok(i)
 }
 
@@ -315,43 +308,16 @@ pub const ID_LOTM: &str = "Lord of the Mysteries";
 
 /// Menyalin data aplikasi Python menjadi proyek. Folder sumber hanya dibaca.
 /// Proyek yang sudah ada tidak ditimpa: dengan `ganti`, ia diganti nama menjadi cadangan.
-/// Folder data di dalam folder instalasi. Data lama disalin sekali (aslinya tetap ada);
-/// kalau gagal (tidak bisa ditulis, disk penuh), tetap pakai folder lama.
-pub fn folder_data(baru: &Path, lama: &Path) -> PathBuf {
-    if baru.is_dir() {
-        return baru.to_path_buf();
-    }
-    let sementara = baru.with_extension("sedang");
-    let salin = || -> Result<(), String> {
-        if sementara.exists() {
-            fs::remove_dir_all(&sementara).map_err(galat("Gagal membersihkan", &sementara))?;
+/// Folder data di dalam folder instalasi, mulai kosong. Data lain tidak pernah disalin otomatis.
+/// Kalau folder itu tidak bisa ditulis (mis. Program Files), pakai `cadangan`.
+pub fn folder_data(utama: &Path, cadangan: &Path) -> PathBuf {
+    let uji = utama.join(".uji");
+    match fs::create_dir_all(utama).and_then(|()| fs::write(&uji, "")) {
+        Ok(()) => {
+            let _ = fs::remove_file(uji);
+            utama.to_path_buf()
         }
-        fs::create_dir_all(&sementara).map_err(galat("Gagal membuat folder", &sementara))?;
-        let mut berkas = Vec::new();
-        for e in fs::read_dir(lama).into_iter().flatten().flatten() {
-            let nama = e.file_name();
-            if nama == ".kerja" || nama == "model" {
-                continue;
-            }
-            if e.path().is_dir() {
-                kumpulkan(lama, Path::new(&nama), &mut berkas)?;
-            } else {
-                berkas.push(PathBuf::from(nama));
-            }
-        }
-        for rel in &berkas {
-            let ke = sementara.join(rel);
-            fs::create_dir_all(ke.parent().unwrap()).map_err(galat("Gagal membuat folder", &ke))?;
-            fs::copy(lama.join(rel), &ke).map_err(galat("Gagal menyalin", &ke))?;
-        }
-        fs::rename(&sementara, baru).map_err(galat("Gagal memindahkan", baru))
-    };
-    match salin() {
-        Ok(()) => baru.to_path_buf(),
-        Err(_) => {
-            let _ = fs::remove_dir_all(&sementara);
-            lama.to_path_buf()
-        }
+        Err(_) => cadangan.to_path_buf(),
     }
 }
 
@@ -448,18 +414,14 @@ mod uji {
     }
 
     #[test]
-    fn data_disalin_sekali_ke_folder_instalasi() {
+    fn pengguna_baru_mulai_kosong() {
         let t = tempfile::tempdir().unwrap();
-        let (lama, baru) = (t.path().join("lama"), t.path().join("app/data"));
-        tulis(lama.join("Novel/hasil/a.xhtml"), "isi");
-        tulis(lama.join("pengaturan.json"), "{}");
-        tulis(lama.join("model/ggml-x.bin"), "besar");
+        let (baru, lama) = (t.path().join("app/data"), t.path().join("dok"));
+        tulis(lama.join("Novel/proyek.json"), "{}");
         assert_eq!(folder_data(&baru, &lama), baru);
-        assert!(baru.join("Novel/hasil/a.xhtml").is_file() && baru.join("pengaturan.json").is_file());
-        assert!(!baru.join("model").exists() && lama.join("Novel/hasil/a.xhtml").is_file());
-        tulis(lama.join("susulan.txt"), "x");
-        folder_data(&baru, &lama);
-        assert!(!baru.join("susulan.txt").exists(), "tidak disalin ulang");
+        assert_eq!(fs::read_dir(&baru).unwrap().count(), 0, "tidak ada yang disalin");
+        tulis(t.path().join("berkas"), "x");
+        assert_eq!(folder_data(&t.path().join("berkas/data"), &lama), lama);
     }
 
     #[test]

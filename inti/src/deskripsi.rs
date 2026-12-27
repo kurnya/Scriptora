@@ -24,33 +24,13 @@ pub struct Setelan {
 const TAGAR_LAMA: &str = "#lordofthemysteries #lotm #novel #audiobook #donghua #anime #fyp #fantasy #horror #mystery #manhua";
 
 pub fn bawaan(nama: &str, penulis: &str) -> Setelan {
-    if !nama.to_lowercase().contains("lord of the mysteries") {
-        let tagar: String = nama.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
-        let penulis = if penulis.is_empty() { "author aslinya".into() } else { format!("author aslinya, {penulis},") };
-        return Setelan {
-            desk_intro: format!("Versi audio bahasa Indonesia dari {nama}, lengkap dengan teksnya."),
-            desk_catatan: format!("Ini hanya fan translation tidak resmi yang dikerjakan secara mandiri, jadi mungkin \
-                                   terjemahannya tidak sempurna.\n\nYuk dukung {penulis} dengan membeli novel aslinya."),
-            desk_tagar: format!("#{tagar} #novelterjemahan #audiobookindonesia #novelaudio #webnovel #fantranslation"),
-            ..Default::default()
-        };
-    }
+    let tagar: String = nama.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    let penulis = if penulis.is_empty() { "author aslinya".into() } else { format!("author aslinya, {penulis},") };
     Setelan {
-        desk_intro: "membantu para penggemar yang tertarik untuk mengetahui kisah dari cerita Lord Of The Mysteries, \
-                     memudahkan para penggemar dalam memahami kisahnya, terlepas dari sibuknya kegiatan dan tidak \
-                     mempunyai waktu luang untuk membaca. ataupun keterbatasan ketika membaca yang merasa sulit dalam \
-                     mencerna setiap katanya. sehingga lebih mudah untuk mendengarkan dan melihat ilustrasi yang \
-                     tertera, serta membaca teks yang terlampir."
-            .into(),
-        desk_catatan: "Ini hanya fan translation tidak resmi yang dikerjakan secara mandiri, jadi mungkin \
-                       terjemahannya tidak sempurna.\n\nYuk dukung author aslinya, Cuttlefish That Loves Diving, \
-                       dengan membeli novel aslinya: resmi tersedia di Webnovel (bahasa Inggris) dan versi cetak \
-                       Yen Press."
-            .into(),
-        desk_tagar: "#lotm #novelterjemahan #kleinmoretti #lordofthemysteries #audiobookindonesia #novelaudio \
-                     #fantasy #mystery #steampunk #tarotclub #webnovel #fantranslation #novelindonesia #horror \
-                     #donghua #manhua #anime #audiobook #novel #fyp"
-            .into(),
+        desk_intro: format!("Versi audio bahasa Indonesia dari {nama}, lengkap dengan teksnya."),
+        desk_catatan: format!("Ini hanya fan translation tidak resmi yang dikerjakan secara mandiri, jadi mungkin \
+                               terjemahannya tidak sempurna.\n\nYuk dukung {penulis} dengan membeli novel aslinya."),
+        desk_tagar: format!("#{tagar} #novelterjemahan #audiobookindonesia #novelaudio #webnovel #fantranslation"),
         ..Default::default()
     }
 }
@@ -81,7 +61,7 @@ pub fn susun(ringkasan: &str, s: &Setelan) -> String {
     let atau = |isi: &str, bawaan: &'static str| if isi.trim().is_empty() { bawaan.to_string() } else { isi.trim().to_string() };
     let label_isi = atau(&s.desk_label_isi, "Isi Bab:");
     let label_novel = atau(&s.desk_label_novel, "Novel Audio,");
-    let ajakan = atau(&s.desk_ajakan, "Yang mau support untuk beli kopi atau gorengan:");
+    let ajakan = atau(&s.desk_ajakan, "Dukung saya di sini:");
     let mut bagian = vec![label_isi.as_str(), ringkasan.trim(), label_novel.as_str(), s.desk_intro.trim(), s.desk_catatan.trim()];
     if s.desk_sertakan_link && !s.desk_link.trim().is_empty() {
         bagian.extend([ajakan.as_str(), s.desk_link.trim()]);
@@ -192,7 +172,7 @@ mod uji {
         let mut s = bawaan("Lord of the Mysteries", "");
         s = dari_lama(s, &serde_json::json!({"desk_intro": "intro saya", "desk_tagar": TAGAR_LAMA}));
         assert_eq!(s.desk_intro, "intro saya");
-        assert!(s.desk_tagar.contains("#fyp") && s.desk_tagar.contains("#kleinmoretti"));
+        assert!(s.desk_tagar.starts_with("#lordofthemysteries #novelterjemahan"), "tagar lama diabaikan");
         let d = susun("• satu", &s);
         assert!(d.starts_with("Isi Bab:\n\n• satu\n\nNovel Audio,") && !d.contains("support"));
         s.desk_label_isi = "Ringkasan:".into();
