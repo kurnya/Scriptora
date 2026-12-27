@@ -11,6 +11,7 @@ import urllib.request
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -597,11 +598,9 @@ def buat_video_mp3(daftar_bab, tujuan, ucapan, cek_batal, dibatalkan, progres, l
     ffmpeg = _ffmpeg()
     tujuan = Path(tujuan)
     cache = tujuan.parent / "_cache"
-    kerja = tujuan.parent / "_kerja"
-    part = tujuan.with_name(tujuan.name + ".part")
     cache.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(kerja, ignore_errors=True)
-    kerja.mkdir()
+    kerja = folder_kerja(tujuan.parent)
+    part = kerja / (tujuan.name + ".part")
     try:
         nomor, dipakai = 0, []
         with open(kerja / "suara.pcm", "wb") as keluar:
@@ -654,6 +653,13 @@ def buat_video_mp3(daftar_bab, tujuan, ucapan, cek_batal, dibatalkan, progres, l
         shutil.rmtree(kerja, ignore_errors=True)
 
 
+def folder_kerja(induk):
+    """Folder sementara baru tiap kali: sisa lama yang masih terkunci proses lain tidak mengganggu."""
+    for lama in induk.glob("_kerja*"):
+        shutil.rmtree(lama, ignore_errors=True)
+    return Path(tempfile.mkdtemp(prefix="_kerja-", dir=induk))
+
+
 def buat_video(daftar_bab, tujuan, sintesis, kunci_cache, bacakan_judul, cek_batal, progres,
                pembuka=None, volume=None, gambar=(), detik_gambar=3, log=print):
     """daftar_bab: [(judul, [paragraf])]. sintesis(teks, mp3) membuat suara satu layar.
@@ -667,11 +673,9 @@ def buat_video(daftar_bab, tujuan, sintesis, kunci_cache, bacakan_judul, cek_bat
 
     tujuan = Path(tujuan)
     cache = tujuan.parent / "_cache"
-    kerja = tujuan.parent / "_kerja"
-    part = tujuan.with_name(tujuan.name + ".part")
     cache.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(kerja, ignore_errors=True)
-    kerja.mkdir()
+    kerja = folder_kerja(tujuan.parent)
+    part = kerja / (tujuan.name + ".part")
     try:
         dipakai = []
         with open(kerja / "suara.pcm", "wb") as pcm:
