@@ -346,8 +346,9 @@ pub fn buat_deskripsi(app: AppHandle, id: String, no: u64) -> Result<String, Str
     }
     let cfg = baca_cfg(&berkas_cfg(&app, &id)?)?;
     let kunci = daftar_kunci()?;
-    let model = if !s.desk_model.is_empty() {
-        vec![s.desk_model.clone()]
+    let pilihan = deskripsi::urutan_teks(&s);
+    let model = if !pilihan.is_empty() {
+        pilihan
     } else {
         let mut hasil = Err("API key Gemini belum diisi (tab Suara).".to_string());
         for k in &kunci {

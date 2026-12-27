@@ -97,6 +97,23 @@ async function sampul(tegak) {
 const WARNA = ['latar', 'tinta', 'redup'];
 const DESK = ['desk_intro', 'desk_catatan', 'desk_tagar', 'desk_link', 'desk_judul', 'desk_label_isi', 'desk_label_novel', 'desk_ajakan'];
 
+let urutanTeks = [];
+function tampilUrutan() {
+  const geser = (i, j) => { [urutanTeks[i], urutanTeks[j]] = [urutanTeks[j], urutanTeks[i]]; ubahUrutan(); };
+  $('#urutan').replaceChildren(...urutanTeks.map((m, i) => el('li', {},
+    el('span', {textContent: `${i + 1}. ${m}`}),
+    el('button', {textContent: '↑', title: 'Naikkan', ariaLabel: `Naikkan ${m}`, disabled: !i, onclick: () => geser(i, i - 1)}),
+    el('button', {textContent: '↓', title: 'Turunkan', ariaLabel: `Turunkan ${m}`, disabled: i === urutanTeks.length - 1, onclick: () => geser(i, i + 1)}),
+    el('button', {textContent: '✕', title: 'Keluarkan', ariaLabel: `Keluarkan ${m}`, onclick: () => { urutanTeks.splice(i, 1); ubahUrutan(); }}))));
+  if (!urutanTeks.length) $('#urutan').append(el('li', {}, el('span', {textContent: 'Otomatis: Flash terbaru, sampai 3 model.'})));
+}
+function ubahUrutan() { tampilUrutan(); teksDi('#pesandesk', 'Tekan Simpan pengaturan.'); }
+$('#desk_model').onchange = () => {
+  const m = $('#desk_model').value;
+  $('#desk_model').value = '';
+  if (m && !urutanTeks.includes(m)) { urutanTeks.push(m); ubahUrutan(); }
+};
+
 function isiAtur() {
   const t = atur.tampilan, d = atur.deskripsi;
   for (const k of [...WARNA, 'nama_tanda', 'detik_gambar']) $('#' + k).value = t[k];
@@ -107,8 +124,8 @@ function isiAtur() {
   $('#fon').value = t.fon;
   for (const k of DESK) $('#' + k).value = d[k] || '';
   $('#desk_sertakan_link').checked = d.desk_sertakan_link;
-  if (d.desk_model && ![...$('#desk_model').options].some((o) => o.value === d.desk_model)) $('#desk_model').append(el('option', {value: d.desk_model, textContent: d.desk_model}));
-  $('#desk_model').value = d.desk_model;
+  urutanTeks = d.desk_urutan?.length ? [...d.desk_urutan] : d.desk_model ? [d.desk_model] : [];
+  tampilUrutan();
   jadwalPratinjau(0);
 }
 
@@ -164,7 +181,7 @@ $('#simpandeskatur').onclick = async () => {
 async function simpanAtur() {
   if (!atur) return false;
   const tampilan = isianTampilan();
-  const deskripsi = {...atur.deskripsi, desk_sertakan_link: $('#desk_sertakan_link').checked, desk_model: $('#desk_model').value};
+  const deskripsi = {...atur.deskripsi, desk_sertakan_link: $('#desk_sertakan_link').checked, desk_model: '', desk_urutan: [...urutanTeks]};
   for (const k of DESK) deskripsi[k] = $('#' + k).value;
   try {
     await invoke('simpan_proyek', {id, tampilan, deskripsi});
@@ -222,10 +239,9 @@ $('#muatmodel').onclick = async (e) => {
   e.preventDefault();
   teksDi('#ketmodel', 'Memuat daftar dari Google…');
   try {
-    const m = await invoke('model_teks'), kini = $('#desk_model').value;
-    $('#desk_model').replaceChildren(el('option', {value: '', textContent: 'Otomatis (Flash terbaru)'}), ...[...new Set([...m, kini].filter(Boolean))].map((x) => el('option', {value: x, textContent: x})));
-    $('#desk_model').value = kini;
-    teksDi('#ketmodel', m.length ? `${m.length} model dari Google.` : 'Tidak ada model (cek API key).');
+    const m = await invoke('model_teks');
+    $('#desk_model').replaceChildren(el('option', {value: '', textContent: '+ Tambah model…'}), ...m.map((x) => el('option', {value: x, textContent: x})));
+    teksDi('#ketmodel', m.length ? `${m.length} model gratis dari Google.` : 'Tidak ada model (cek API key).');
   } catch (err) { teksDi('#ketmodel', String(err)); }
 };
 listen('video-maju', (e) => {

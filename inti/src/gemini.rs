@@ -187,6 +187,15 @@ fn pcm_saja(isi: Vec<u8>) -> Vec<u8> {
 
 /// GET (badan None) atau POST ke API Gemini. Key hanya dikirim lewat header.
 pub fn panggil(kunci: &str, jalur: &str, badan: Option<&serde_json::Value>) -> Result<serde_json::Value, Gagal> {
+    di_utas_sendiri(|| kirim(kunci, jalur, badan))
+}
+
+/// Klien reqwest blocking panik bila dibuang di utas async (perintah Tauri), jadi dijalankan di utas biasa.
+fn di_utas_sendiri<T: Send>(kerja: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|s| s.spawn(kerja).join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
+}
+
+fn kirim(kunci: &str, jalur: &str, badan: Option<&serde_json::Value>) -> Result<serde_json::Value, Gagal> {
     let jaringan = |e: reqwest::Error| Gagal::Sibuk(format!("Jaringan: {e}"));
     let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(300)).build().map_err(jaringan)?;
     let r = match badan {
@@ -369,6 +378,12 @@ pub fn jadi_mp3(pcm: &[u8]) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod uji {
+    #[test]
+    fn klien_blocking_aman_di_konteks_async() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        rt.block_on(async { super::di_utas_sendiri(|| drop(reqwest::blocking::Client::new())) });
+    }
+
     use super::*;
 
     #[test]

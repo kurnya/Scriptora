@@ -12,6 +12,8 @@ pub struct Setelan {
     pub desk_sertakan_link: bool,
     /// Kosong = Flash terbaru.
     pub desk_model: String,
+    /// Model teks berurutan menurut prioritas; kosong = `desk_model` lama, lalu otomatis.
+    pub desk_urutan: Vec<String>,
     // templat; kosong = bawaan
     pub desk_judul: String,
     pub desk_label_isi: String,
@@ -89,7 +91,7 @@ pub fn susun(ringkasan: &str, s: &Setelan) -> String {
     bagian.join("\n\n")
 }
 
-/// Semua model Gemini yang bisa menulis teks, untuk dipilih sendiri (termasuk Pro, preview, dan nama sandi).
+/// Model teks yang punya kuota gratis, untuk dipilih sendiri.
 pub fn semua_model_teks(kunci: &str) -> Result<Vec<String>, String> {
     let data = gemini::panggil(kunci, "/models?pageSize=1000", None).map_err(|e| format!("Gagal mengambil daftar model: {e:?}"))?;
     Ok(saring_teks(&data))
@@ -104,6 +106,9 @@ fn saring_teks(data: &serde_json::Value) -> Vec<String> {
         .filter(|m| m["supportedGenerationMethods"].as_array().map_or(true, |a| a.iter().any(|x| x == "generateContent")))
         .filter_map(|m| m["name"].as_str()?.strip_prefix("models/"))
         .filter(|n| n.starts_with("gemini-") && !BUKAN_TEKS.iter().any(|b| n.contains(b)))
+        // Google tidak memberi tahu mana yang gratis. Daftar ini mengikuti halaman harga (Des 2026):
+        // semua Flash, ditambah dua nama sandi. Model berbayar baru otomatis tersembunyi.
+        .filter(|n| n.contains("flash") || ["gemini-helium", "gemini-4-hydrogen"].contains(n))
         .map(String::from)
         .collect();
     hasil.sort_by(|a, b| b.cmp(a));
@@ -128,12 +133,21 @@ pub fn model_teks(kunci: &str) -> Result<Vec<String>, String> {
     Ok(cocok.into_iter().map(|c| c.2).collect())
 }
 
+/// Urutan model pilihan pengguna; kosong berarti otomatis.
+pub fn urutan_teks(s: &Setelan) -> Vec<String> {
+    if s.desk_urutan.is_empty() && !s.desk_model.is_empty() {
+        return vec![s.desk_model.clone()];
+    }
+    s.desk_urutan.clone()
+}
+
 /// Key bergantian; batas harian dicatat seperti pada suara.
 pub fn ringkas(sesi: &mut Sesi, prompt: &str) -> Result<String, String> {
     if sesi.kunci.is_empty() {
         return Err("API key Gemini belum diisi (tab Suara).".into());
     }
     let badan = serde_json::json!({"contents": [{"parts": [{"text": prompt}]}]});
+    let mut dipakai = String::new();
     let hasil = sesi.bergantian(&mut |kunci, model| {
         let data = gemini::panggil(kunci, &format!("/models/{model}:generateContent"), Some(&badan))?;
         let teks: String = data["candidates"][0]["content"]["parts"]
@@ -146,8 +160,10 @@ pub fn ringkas(sesi: &mut Sesi, prompt: &str) -> Result<String, String> {
         if teks.trim().is_empty() {
             return Err(Gagal::Model(format!("{model} tidak mengirim teks.")));
         }
+        dipakai = model.to_string();
         Ok(teks.trim().as_bytes().to_vec())
     })?;
+    (sesi.log)(format!("Ringkasan dibuat dengan {dipakai}."));
     String::from_utf8(hasil).map_err(|e| e.to_string())
 }
 
@@ -156,10 +172,19 @@ mod uji {
     use super::*;
 
     #[test]
-    fn daftar_model_hanya_teks() {
+    fn daftar_model_teks_gratis() {
         let m = |n: &str| serde_json::json!({ "name": format!("models/{n}"), "supportedGenerationMethods": ["generateContent"] });
-        let data = serde_json::json!({ "models": [m("gemini-3.5-flash-lite"), m("gemini-4-hydrogen"), m("gemini-3.8-flash-tts"), m("gemma-4-31b-it"), m("gemini-3.8-flash")] });
-        assert_eq!(saring_teks(&data), ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+        let data = serde_json::json!({ "models": [m("gemini-3.5-flash-lite"), m("gemini-4-hydrogen"), m("gemini-3.8-flash-tts"), m("gemma-4-31b-it"), m("gemini-3.8-flash"), m("gemini-helium"), m("gemini-4-neon"), m("gemini-3.1-pro-preview")] });
+        assert_eq!(saring_teks(&data), ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+    }
+
+    #[test]
+    fn urutan_model_teks() {
+        let mut s = Setelan { desk_model: "lama".into(), ..Default::default() };
+        assert_eq!(urutan_teks(&s), ["lama"]);
+        s.desk_urutan = vec!["b".into(), "a".into()];
+        assert_eq!(urutan_teks(&s), ["b", "a"]);
+        assert!(urutan_teks(&Setelan::default()).is_empty());
     }
 
     #[test]

@@ -166,3 +166,13 @@ dialog .tombol{justify-content:flex-end;margin-top:14px!important}
 @media (max-width:1100px){#atur.panel{grid-template-columns:minmax(0,1fr)}#pratinjauatur{position:static;order:-1}}
 #atur label button{white-space:nowrap;padding-left:12px;padding-right:12px}
 #atur label small{grid-column:2/-1}
+/* hover: lapisan bayangan di atas latar apa pun warnanya (termasuk transparan) */
+button{transition:box-shadow .15s,background-color .15s,transform .1s}
+button:not(:disabled,.kartu):hover{box-shadow:inset 0 0 0 100px #2b302d14}
+button.utama:not(:disabled):hover{box-shadow:inset 0 0 0 100px #00000024,0 3px 10px #2b302d33}
+#log #tablog button:not(:disabled):hover,.pemutar button:not(:disabled):hover{box-shadow:inset 0 0 0 100px #ffffff1f}
+button:not(:disabled):active{transform:translateY(1px)}
+#urutan{list-style:none;margin:10px 0;padding:0}
+#urutan li{display:flex;align-items:center;gap:6px;min-height:44px;border-bottom:1px solid var(--line)}
+#urutan span{flex:1;min-width:0;overflow-wrap:anywhere}
+#urutan button{width:36px;min-height:36px;padding:0}
