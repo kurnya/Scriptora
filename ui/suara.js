@@ -103,8 +103,14 @@ $('#tambah').onsubmit = async (e) => {
   e.preventDefault();
   const kunci = $('#kuncibaru').value.trim();
   if (!kunci) return;
-  $('#kuncibaru').value = '';
-  await kerja('tambah_kunci', {kunci});
+  const ket = (t) => { $('#ketkunci').textContent = t; };
+  ket('Menyimpan…');
+  try {
+    const n = await invoke('tambah_kunci', {kunci});
+    $('#kuncibaru').value = '';
+    await muatSuara(false);
+    ket(!n ? 'Key itu sudah ada di daftar.' : `${n} key ditambahkan.${sibuk ? ' Dipakai mulai proses berikutnya.' : ''}`);
+  } catch (err) { ket(String(err)); }
 };
 $('#simpankamus').onclick = async () => {
   try { await invoke('simpan_kamus', {id, teks: $('#kamus').value}); pesan('Kamus disimpan.'); catat('Kamus disimpan.'); } catch (e) { pesan(String(e)); }

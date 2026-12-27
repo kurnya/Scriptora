@@ -122,9 +122,11 @@ pub fn simpan_kamus(app: AppHandle, id: String, teks: String) -> Result<(), Stri
 }
 
 #[tauri::command(async)]
-pub fn tambah_kunci(kunci: String) -> Result<(), String> {
+pub fn tambah_kunci(kunci: String) -> Result<usize, String> {
     let mut daftar = daftar_kunci()?;
-    for k in kunci.split_whitespace() {
+    let lama = daftar.len();
+    // hasil tempel sering membawa koma atau tanda kutip
+    for k in kunci.split(|c: char| c.is_whitespace() || ",;\"'".contains(c)).filter(|k| !k.is_empty()) {
         if k.len() < 20 || !k.is_ascii() {
             return Err("Itu tidak seperti API key.".into());
         }
@@ -132,7 +134,8 @@ pub fn tambah_kunci(kunci: String) -> Result<(), String> {
             daftar.push(k.into());
         }
     }
-    tulis_kunci(&daftar)
+    tulis_kunci(&daftar)?;
+    Ok(daftar.len() - lama)
 }
 
 /// aksi: "naik", "hapus", atau "nama".
