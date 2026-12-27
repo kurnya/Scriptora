@@ -98,7 +98,7 @@ async function muatDaftar() {
     $('#kartuvideo').replaceChildren(...daftar.map((v) => el('button', {className: 'kartuv', onclick: () => rincian(v)},
       el('b', {className: 'nomor', textContent: v.urut, ariaLabel: `Video ${v.urut}`}),
       el('span', {className: 'isiv'}, el('span', {textContent: v.file.replace(/\.mp4$/i, '')}), el('small', {textContent: `${v.bab.length} bab${v.desk ? ' · ada deskripsi' : ''}`})),
-      ...[['yt', 'YouTube'], ['tt', 'TikTok']].filter(([k]) => v[k]).map(([k, nama]) => el('span', {className: `lencana ${k}`, textContent: `✓ ${nama}`})))));
+      ...[['yt', 'YouTube', 'yticon.webp'], ['tt', 'TikTok', 'tiktokicon.webp']].filter(([k]) => v[k]).map(([, nama, ikon]) => el('img', {className: 'lencana', src: ikon, alt: `Sudah di ${nama}`, title: `Sudah di ${nama}`})))));
     if (!daftar.length) $('#kartuvideo').append(el('p', {textContent: 'Belum ada video.'}));
   } catch (e) { $('#kartuvideo').replaceChildren(el('p', {textContent: String(e)})); }
 }
