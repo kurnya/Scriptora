@@ -97,7 +97,8 @@ async function muatDaftar() {
     if (untuk !== id) return;
     $('#kartuvideo').replaceChildren(...daftar.map((v) => el('button', {className: 'kartuv', onclick: () => rincian(v)},
       el('b', {className: 'nomor', textContent: v.urut, ariaLabel: `Video ${v.urut}`}),
-      el('span', {className: 'isiv'}, el('span', {textContent: v.file.replace(/\.mp4$/i, '')}), el('small', {textContent: `${v.bab.length} bab${v.desk ? ' · ada deskripsi' : ''}`})))));
+      el('span', {className: 'isiv'}, el('span', {textContent: v.file.replace(/\.mp4$/i, '')}), el('small', {textContent: `${v.bab.length} bab${v.desk ? ' · ada deskripsi' : ''}`})),
+      ...[['yt', 'YouTube'], ['tt', 'TikTok']].filter(([k]) => v[k]).map(([k, nama]) => el('span', {className: `lencana ${k}`, textContent: `✓ ${nama}`})))));
     if (!daftar.length) $('#kartuvideo').append(el('p', {textContent: 'Belum ada video.'}));
   } catch (e) { $('#kartuvideo').replaceChildren(el('p', {textContent: String(e)})); }
 }
@@ -107,6 +108,7 @@ function rincian(v) {
   $('#kartuvideo').hidden = $('#kepaladaftar').hidden = true; $('#rincian').hidden = false; $('#sampul').hidden = true;
   teksDi('#namavideo', `Video ${v.urut}: ${v.file}`); teksDi('#babvideo', v.bab.join(' · ')); teksDi('#pesandaftar', '');
   $('#judulvideo').value = v.judul; $('#desk').value = v.desk;
+  $('#sudahyt').checked = v.yt; $('#sudahtt').checked = v.tt;
   pilihPlatform($('#pilihtiktok').getAttribute('aria-pressed') === 'true');
   $('#isi').scrollTop = 0;
 }
@@ -121,7 +123,7 @@ async function susunTiktok() {
     if (dipilih !== v) return;
     const poin = $('#desk').value.split('\n').filter((b) => b.trim().startsWith('•')).slice(0, 2).join('\n');
     const tagar = ((d.desk_tagar_tiktok || d.desk_tagar || '').match(/#[^\s#]+/g) || []).slice(0, 5).join(' ');
-    $('#tiktok').value = [v.judul, poin, 'Fan translation tidak resmi. Dukung author aslinya ya.', tagar].filter(Boolean).join('\n\n');
+    $('#tiktok').value = [v.judul, poin, (d.desk_catatan || '').trim(), tagar].filter(Boolean).join('\n\n');
     hitungTiktok(); teksDi('#pesandaftar', poin ? '' : 'Buat deskripsi YouTube dulu agar ringkasan bab ikut masuk, lalu tekan Susun ulang.');
   } catch (e) { teksDi('#pesandaftar', String(e)); }
 }
@@ -134,6 +136,10 @@ function pilihPlatform(tiktok) {
   $('#tiktok').value = dipilih.tiktok || ''; hitungTiktok();
   if (!dipilih.tiktok) susunTiktok();
 }
+for (const k of ['yt', 'tt']) $('#sudah' + k).onchange = async (e) => {
+  const v = dipilih, sudah = e.target.checked;
+  try { await invoke('tandai_unggah', {id, no: v.no, tiktok: k === 'tt', sudah}); v[k] = sudah; teksDi('#pesandaftar', 'Tersimpan.'); } catch (err) { e.target.checked = !sudah; teksDi('#pesandaftar', String(err)); }
+};
 $('#pilihyoutube').onclick = () => pilihPlatform(false);
 $('#pilihtiktok').onclick = () => pilihPlatform(true);
 $('#tiktok').oninput = hitungTiktok;

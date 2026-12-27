@@ -328,6 +328,16 @@ pub fn simpan_desk(app: AppHandle, id: String, no: u64, teks: String, tiktok: Op
     simpan(&berkas_catatan(&folder), &serde_json::to_vec(&catatan).map_err(|e| e.to_string())?)
 }
 
+/// Tanda "sudah diunggah" per platform, diisi sendiri oleh pengguna.
+#[tauri::command(async)]
+pub fn tandai_unggah(app: AppHandle, id: String, no: u64, tiktok: bool, sudah: bool) -> Result<(), String> {
+    let folder = dir(&app, &id)?;
+    let mut catatan = baca_catatan(&folder)?;
+    let c = catatan.iter_mut().find(|c| c["no"] == no).ok_or("Video itu tidak ada di daftar.")?;
+    c[if tiktok { "unggah_tt" } else { "unggah_yt" }] = json!(sudah);
+    simpan(&berkas_catatan(&folder), &serde_json::to_vec(&catatan).map_err(|e| e.to_string())?)
+}
+
 #[tauri::command(async)]
 pub fn buat_deskripsi(app: AppHandle, id: String, no: u64) -> Result<String, String> {
     let folder = dir(&app, &id)?;

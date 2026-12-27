@@ -81,6 +81,7 @@ def daftar(t):
             unggah = unggah.replace("{" + k + "}", v)
         unggah = " ".join(unggah.split())
         hasil.append({"no": c["no"], "urut": urut, "file": c["file"], "desk": c.get("desk", ""), "tiktok": c.get("tiktok", ""), "bab": judul,
+                      "yt": c.get("unggah_yt", False), "tt": c.get("unggah_tt", False),
                       "stems": c["bab"], "judul": unggah})
     return hasil
 
