@@ -144,13 +144,15 @@ def video(t):
     tujuan = folder / f"{nama}.mp4"
     progres = lambda i, n, ket: kirim(progres=[i, n, ket])
     log = lambda teks: kirim(log=teks)
-    sumber = "memakai MP3 yang sudah ada" if suara.startswith("gemini:") else f"suara Edge {suara}"
+    mp3 = [proyek / "audio" / "mp3" / f"{b['stem']}.mp3" for b in pakai]
+    kurang = [b["judul"] for b, m in zip(pakai, mp3) if not (m.exists() and m.stat().st_size > 0)]
+    # MP3 yang sudah jadi selalu dipakai, apa pun suara yang sedang dipilih di tab Buat suara
+    dari_mp3 = not kurang or suara.startswith("gemini:")
+    sumber = "memakai MP3 yang sudah ada" if dari_mp3 else f"suara Edge {suara}"
     log(f"Membuat video {tujuan.name} ({len(pakai)} bab, {sumber})...")
 
-    if suara.startswith("gemini:"):
+    if dari_mp3:
         # video tidak pernah meminta suara ke Gemini: semua bab harus sudah punya MP3
-        mp3 = [proyek / "audio" / "mp3" / f"{b['stem']}.mp3" for b in pakai]
-        kurang = [b["judul"] for b, m in zip(pakai, mp3) if not (m.exists() and m.stat().st_size > 0)]
         if kurang:
             sisa = f" (dan {len(kurang) - 5} lagi)" if len(kurang) > 5 else ""
             raise ValueError(f"Belum ada MP3 untuk {', '.join(kurang[:5])}{sisa}. "
