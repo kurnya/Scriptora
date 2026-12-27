@@ -270,7 +270,7 @@ pub fn buat_video(app: AppHandle, tugas: State<TugasVideo>, id: String, stems: V
     t["detik_gambar"] = json!(proyek::info(&folder)?.tampilan.detik_gambar);
     t["batal"] = json!(batal);
     if tugas.0.swap(true, Ordering::SeqCst) {
-        return Err("Masih ada video yang sedang dibuat.".into());
+        return Err("Masih ada video atau pemasangan GPU yang berjalan. Tunggu sampai selesai (lihat Log, tab Video).".into());
     }
     let _ = fs::remove_file(&batal);
     let jalan = tugas.0.clone();
@@ -432,23 +432,33 @@ pub fn pasang_gpu(app: AppHandle, tugas: State<TugasVideo>) -> Result<String, St
     let log = |t: &str| {
         let _ = app.emit("log-video", t);
     };
+    let catatan = akar(&app).ok().map(|a| a.join(".kerja/gpu.log"));
+    let catatan = catatan.as_deref();
     let hasil = (|| {
         let pip = ["-m", "pip", "install", "--force-reinstall", "--no-cache-dir", "--no-deps"];
         let mut kompilasi = suara::perintah(&py);
         kompilasi.args(pip).arg("git+https://github.com/absadiki/pywhispercpp@v1.5.3").env("GGML_VULKAN", "1").env("VULKAN_SDK", &sdk);
-        // folder sementara pendek: kompilasi shader Vulkan mudah melewati batas panjang jalur Windows
+        // jalur pendek: kompilasi shader Vulkan melewati batas 260 karakter Windows (galat FTK1011)
         if cfg!(windows) && fs::create_dir_all("C:\\t").is_ok() {
             kompilasi.env("TEMP", "C:\\t").env("TMP", "C:\\t");
+            // sisa percobaan lama harus dibuang, CMake menolak memakai ulang folder dari sumber lain
+            let _ = fs::remove_dir_all("C:\\t\\sb");
+            fs::write("C:\\t\\sb.cfg", "[build_ext]\nbuild_temp=C:\\t\\sb\n").map_err(|e| format!("Tidak bisa menulis C:\\t\\sb.cfg: {e}"))?;
+            kompilasi.env("DIST_EXTRA_CONFIG", "C:\\t\\sb.cfg");
         }
         log("Mengompilasi Whisper dengan GPU (Vulkan). Bisa 5-15 menit, jangan tutup aplikasi.");
-        jalankan_berlog(kompilasi, &log)?;
+        jalankan_berlog(kompilasi, &log, catatan).inspect_err(|_| {
+            if let Some(b) = catatan {
+                log(&format!("Log lengkap: {}", b.display()));
+            }
+        })?;
         let mut cek = suara::perintah(&py);
         cek.args(["-c", "from pywhispercpp.model import Model"]);
-        if let Err(e) = jalankan_berlog(cek, &log) {
+        if let Err(e) = jalankan_berlog(cek, &log, catatan) {
             log("Hasil kompilasi tidak bisa dimuat, mengembalikan versi CPU...");
             let mut cpu = suara::perintah(&py);
             cpu.args(pip).args(["--only-binary", ":all:", "pywhispercpp==1.5.3"]);
-            jalankan_berlog(cpu, &log)?;
+            jalankan_berlog(cpu, &log, None)?;
             return Err(e);
         }
         Ok("Whisper GPU terpasang. Berlaku mulai video berikutnya.".to_string())
@@ -461,7 +471,7 @@ pub fn pasang_gpu(app: AppHandle, tugas: State<TugasVideo>) -> Result<String, St
     hasil
 }
 
-fn jalankan_berlog(mut p: std::process::Command, log: &dyn Fn(&str)) -> Result<(), String> {
+fn jalankan_berlog(mut p: std::process::Command, log: &dyn Fn(&str), lengkap: Option<&Path>) -> Result<(), String> {
     let mut anak = p.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Python tidak bisa dijalankan: {e}"))?;
     let galat = anak.stderr.take().unwrap();
     let galat = std::thread::spawn(move || BufReader::new(galat).split(b'\n').map_while(Result::ok)
@@ -474,9 +484,30 @@ fn jalankan_berlog(mut p: std::process::Command, log: &dyn Fn(&str)) -> Result<(
     if status.success() {
         return Ok(());
     }
-    // ujung pesan galat sudah cukup untuk tahu sebabnya
-    for l in &galat[galat.len().saturating_sub(40)..] {
+    if let Some(b) = lengkap {
+        let _ = fs::write(b, galat.join("\n"));
+    }
+    for l in baris_penting(&galat) {
         log(l);
     }
     Err("Gagal. Rinciannya ada di Log, tab Video.".into())
+}
+
+// galat kompiler muncul jauh di atas traceback, jadi ujungnya saja tidak cukup
+fn baris_penting(galat: &[String]) -> Vec<&String> {
+    let ujung = galat.len().saturating_sub(40);
+    let atas = galat[..ujung].iter().filter(|l| {
+        let l = l.to_lowercase();
+        [": error", ": fatal error", "cmake error", "error:"].iter().any(|k| l.contains(k))
+    });
+    atas.take(30).chain(&galat[ujung..]).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn galat_kompiler_tidak_terpotong() {
+    let mut g = vec!["x.cpp(3): error C2065: a".to_string()];
+    g.extend((0..100).map(|i| format!("baris {i}")));
+    let p = baris_penting(&g);
+    assert_eq!((p.len(), p[0].as_str(), p[40].as_str()), (41, "x.cpp(3): error C2065: a", "baris 99"));
 }
