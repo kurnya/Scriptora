@@ -1,0 +1,137 @@
+//! Deskripsi video: ringkasan dari model teks Gemini, disusun dengan teks tetap milik proyek.
+use crate::gemini::{self, Gagal, Sesi};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct Setelan {
+    pub desk_intro: String,
+    pub desk_catatan: String,
+    pub desk_tagar: String,
+    pub desk_link: String,
+    pub desk_sertakan_link: bool,
+    /// Kosong = Flash terbaru.
+    pub desk_model: String,
+}
+
+const TAGAR_LAMA: &str = "#lordofthemysteries #lotm #novel #audiobook #donghua #anime #fyp #fantasy #horror #mystery #manhua";
+
+pub fn bawaan(nama: &str, penulis: &str) -> Setelan {
+    if !nama.to_lowercase().contains("lord of the mysteries") {
+        let tagar: String = nama.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+        let penulis = if penulis.is_empty() { "author aslinya".into() } else { format!("author aslinya, {penulis},") };
+        return Setelan {
+            desk_intro: format!("Versi audio bahasa Indonesia dari {nama}, lengkap dengan teksnya."),
+            desk_catatan: format!("Ini hanya fan translation tidak resmi yang dikerjakan secara mandiri, jadi mungkin \
+                                   terjemahannya tidak sempurna.\n\nYuk dukung {penulis} dengan membeli novel aslinya."),
+            desk_tagar: format!("#{tagar} #novelterjemahan #audiobookindonesia #novelaudio #webnovel #fantranslation"),
+            ..Default::default()
+        };
+    }
+    Setelan {
+        desk_intro: "membantu para penggemar yang tertarik untuk mengetahui kisah dari cerita Lord Of The Mysteries, \
+                     memudahkan para penggemar dalam memahami kisahnya, terlepas dari sibuknya kegiatan dan tidak \
+                     mempunyai waktu luang untuk membaca. ataupun keterbatasan ketika membaca yang merasa sulit dalam \
+                     mencerna setiap katanya. sehingga lebih mudah untuk mendengarkan dan melihat ilustrasi yang \
+                     tertera, serta membaca teks yang terlampir."
+            .into(),
+        desk_catatan: "Ini hanya fan translation tidak resmi yang dikerjakan secara mandiri, jadi mungkin \
+                       terjemahannya tidak sempurna.\n\nYuk dukung author aslinya, Cuttlefish That Loves Diving, \
+                       dengan membeli novel aslinya: resmi tersedia di Webnovel (bahasa Inggris) dan versi cetak \
+                       Yen Press."
+            .into(),
+        desk_tagar: "#lotm #novelterjemahan #kleinmoretti #lordofthemysteries #audiobookindonesia #novelaudio \
+                     #fantasy #mystery #steampunk #tarotclub #webnovel #fantranslation #novelindonesia #horror \
+                     #donghua #manhua #anime #audiobook #novel #fyp"
+            .into(),
+        ..Default::default()
+    }
+}
+
+/// Isian dari pengaturan aplikasi lama menimpa bawaan.
+pub fn dari_lama(mut s: Setelan, lama: &serde_json::Value) -> Setelan {
+    let ambil = |k: &str| lama[k].as_str().filter(|v| !v.is_empty()).map(String::from);
+    for (k, v) in [("desk_intro", &mut s.desk_intro), ("desk_catatan", &mut s.desk_catatan), ("desk_tagar", &mut s.desk_tagar),
+                   ("desk_link", &mut s.desk_link), ("desk_model", &mut s.desk_model)] {
+        if let Some(x) = ambil(k).filter(|x| x != TAGAR_LAMA) {
+            *v = x;
+        }
+    }
+    s.desk_sertakan_link = lama["desk_sertakan_link"].as_bool().unwrap_or(false);
+    s
+}
+
+/// bab: (judul, teks).
+pub fn susun_prompt(bab: &[(String, String)]) -> String {
+    let poin = if bab.len() == 1 { "3 sampai 4 poin" } else { "1 sampai 2 poin untuk tiap bab, diawali baris judul babnya" };
+    let isi = bab.iter().map(|(j, t)| format!("### {j}\n{t}")).collect::<Vec<_>>().join("\n\n");
+    format!("Ringkas isi novel berikut dalam bahasa Indonesia untuk deskripsi video: {poin}. \
+             Tiap poin satu atau dua kalimat, diawali tanda \u{2022}. Pertahankan nama tokoh dan istilah seperti di teks, \
+             jangan menambah hal yang tidak ada, tanpa pembuka, penutup, atau format markdown.\n\n{isi}")
+}
+
+pub fn susun(ringkasan: &str, s: &Setelan) -> String {
+    let mut bagian = vec!["Isi Bab:", ringkasan.trim(), "Novel Audio,", s.desk_intro.trim(), s.desk_catatan.trim()];
+    if s.desk_sertakan_link && !s.desk_link.trim().is_empty() {
+        bagian.extend(["Yang mau support untuk beli kopi atau gorengan:", s.desk_link.trim()]);
+    }
+    bagian.push(s.desk_tagar.trim());
+    bagian.retain(|b| !b.is_empty());
+    bagian.join("\n\n")
+}
+
+/// Model teks Flash yang tersedia bagi key ini, terbaru dulu (yang biasa sebelum lite).
+pub fn model_teks(kunci: &str) -> Result<Vec<String>, String> {
+    let data = gemini::panggil(kunci, "/models?pageSize=1000", None).map_err(|e| format!("Gagal mengambil daftar model: {e:?}"))?;
+    let re = regex::Regex::new(r"^models/(gemini-([\d.]+)-flash(-lite)?)$").unwrap();
+    let mut cocok: Vec<(bool, f64, String)> = data["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["supportedGenerationMethods"].as_array().map_or(true, |a| a.iter().any(|x| x == "generateContent")))
+        .filter_map(|m| {
+            let c = re.captures(m["name"].as_str()?)?;
+            Some((c.get(3).is_none(), c[2].parse().ok()?, c[1].to_string()))
+        })
+        .collect();
+    cocok.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    Ok(cocok.into_iter().map(|c| c.2).collect())
+}
+
+/// Key bergantian; batas harian dicatat seperti pada suara.
+pub fn ringkas(sesi: &mut Sesi, prompt: &str) -> Result<String, String> {
+    if sesi.kunci.is_empty() {
+        return Err("API key Gemini belum diisi (tab Suara).".into());
+    }
+    let badan = serde_json::json!({"contents": [{"parts": [{"text": prompt}]}]});
+    let hasil = sesi.bergantian(&mut |kunci, model| {
+        let data = gemini::panggil(kunci, &format!("/models/{model}:generateContent"), Some(&badan))?;
+        let teks: String = data["candidates"][0]["content"]["parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|p| p["thought"] != true)
+            .filter_map(|p| p["text"].as_str())
+            .collect();
+        if teks.trim().is_empty() {
+            return Err(Gagal::Model(format!("{model} tidak mengirim teks.")));
+        }
+        Ok(teks.trim().as_bytes().to_vec())
+    })?;
+    String::from_utf8(hasil).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod uji {
+    use super::*;
+
+    #[test]
+    fn susunan_dan_setelan_lama() {
+        let mut s = bawaan("Lord of the Mysteries", "");
+        s = dari_lama(s, &serde_json::json!({"desk_intro": "intro saya", "desk_tagar": TAGAR_LAMA}));
+        assert_eq!(s.desk_intro, "intro saya");
+        assert!(s.desk_tagar.contains("#fyp") && s.desk_tagar.contains("#kleinmoretti"));
+        let d = susun("• satu", &s);
+        assert!(d.starts_with("Isi Bab:\n\n• satu\n\nNovel Audio,") && !d.contains("support"));
+    }
+}

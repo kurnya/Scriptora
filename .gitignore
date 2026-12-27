@@ -1,0 +1,33 @@
+# Build output and generated artifacts
+target/
+dist/
+build/
+src-tauri/gen/
+
+# Local project/tooling metadata
+.codebase-memory/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Installers and compiled binaries
+*.exe
+*.msi
+*.dmg
+*.deb
+*.AppImage
+
+# Local test/example scripts and installer launchers
+**/uji_*
+**/test_*
+**/*_test.*
+**/examples/
+*.bat
+*.cmd
+*.sh

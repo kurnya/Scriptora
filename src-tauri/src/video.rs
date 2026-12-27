@@ -1,0 +1,384 @@
+//! Video, thumbnail, daftar video, deskripsi, tampilan proyek, dan impor EPUB.
+use crate::suara::{baca_cfg, berkas_bersama, berkas_cfg, daftar_kunci, simpan};
+use crate::{akar, dir, dokumen, pasang};
+use inti::deskripsi::{self, Setelan};
+use inti::gemini::Sesi;
+use inti::{epub, proyek, suara};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use tauri::ipc::Response;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+fn folder_mesin(app: &AppHandle) -> PathBuf {
+    let terpasang = app.path().resource_dir().map(|r| r.join("mesin")).unwrap_or_default();
+    if terpasang.join("mesin.py").is_file() {
+        terpasang
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../mesin")
+    }
+}
+
+/// Menjalankan mesin.py; baris progres diteruskan ke `baris`, hasil akhirnya dikembalikan.
+fn mesin(app: &AppHandle, perintah: &str, tugas: &Value, baris: &dyn Fn(&Value)) -> Result<Value, String> {
+    let py = suara::python().ok_or("Python dengan edge-tts belum terpasang. Jalankan: py -3 -m pip install edge-tts pillow imageio-ffmpeg pywhispercpp")?;
+    let kerja = akar(app)?.join(".kerja");
+    fs::create_dir_all(&kerja).map_err(|e| e.to_string())?;
+    // nama unik: dua permintaan cepat (mis. pratinjau) tidak boleh saling menimpa
+    static URUT: AtomicUsize = AtomicUsize::new(0);
+    let nama = format!("{perintah}-{}-{}", std::process::id(), URUT.fetch_add(1, Ordering::Relaxed));
+    let berkas = kerja.join(format!("{nama}.json"));
+    fs::write(&berkas, tugas.to_string()).map_err(|e| format!("Gagal menulis tugas: {e}"))?;
+    let galat_log = kerja.join(format!("{nama}.log"));
+    let galat = fs::File::create(&galat_log).map_err(|e| e.to_string())?;
+    let mut anak = suara::perintah(&py)
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONDONTWRITEBYTECODE", "1") // folder pemasangan tidak perlu diisi cache
+        .arg(folder_mesin(app).join("mesin.py"))
+        .arg(perintah)
+        .arg(&berkas)
+        .stdout(Stdio::piped())
+        .stderr(galat)
+        .spawn()
+        .map_err(|e| format!("Python tidak bisa dijalankan: {e}"))?;
+    let mut hasil = None;
+    for l in BufReader::new(anak.stdout.take().unwrap()).lines().map_while(Result::ok) {
+        let Ok(v) = serde_json::from_str::<Value>(&l) else { continue };
+        if let Some(h) = v.get("hasil") {
+            hasil = Some(Ok(h.clone()));
+        } else if let Some(g) = v.get("galat") {
+            hasil = Some(Err(g.as_str().unwrap_or("gagal").to_string()));
+        } else {
+            baris(&v);
+        }
+    }
+    let _ = anak.wait();
+    let hasil = hasil.unwrap_or_else(|| {
+        let log = fs::read_to_string(&galat_log).unwrap_or_default();
+        Err(log.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("Mesin video berhenti tanpa pesan.").to_string())
+    });
+    let _ = fs::remove_file(&berkas);
+    let _ = fs::remove_file(&galat_log);
+    hasil
+}
+
+/// Bagian tugas yang sama untuk semua perintah.
+fn dasar(app: &AppHandle, id: &str) -> Result<Value, String> {
+    let folder = dir(app, id)?;
+    let info = proyek::info(&folder)?;
+    let bab: HashMap<String, (String, String)> = proyek::daftar_bab(&folder).into_iter().map(|b| (b.stem, (b.judul, b.vol))).collect();
+    Ok(json!({ "proyek": folder, "novel": info.nama, "awalan": info.awalan, "tampilan": tampilan_mesin(&akar(app)?, &folder, &info), "bab": bab,
+               "folder_model": pasang().map_or(akar(app)?, |d| d).join("model"),
+               "folder_model_lain": dokumen(app)?.join("model"),
+               "model": fs::read_to_string(akar(app)?.join("model_whisper.txt")).unwrap_or_default() }))
+}
+
+fn folder_fon() -> PathBuf {
+    PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts")
+}
+
+const FON: [(&str, &str); 8] = [("Times New Roman", "times.ttf"), ("Cambria", "cambria.ttc"), ("Book Antiqua", "BKANT.TTF"),
+    ("Palatino Linotype", "pala.ttf"), ("Segoe UI", "segoeui.ttf"), ("Calibri", "calibri.ttf"), ("Arial", "arial.ttf"), ("Verdana", "verdana.ttf")];
+
+fn tampilan_mesin(akar: &Path, folder: &Path, info: &proyek::Info) -> Value {
+    let mut t = serde_json::to_value(&info.tampilan).unwrap_or_default();
+    let profil = proyek::profil(akar);
+    if info.tampilan.nama_tanda.is_empty() {
+        t["nama_tanda"] = json!(profil.nama_pena);
+    }
+    t["maskot"] = json!(proyek::maskot(akar, folder));
+    if !info.tampilan.fon.is_empty() {
+        t["fon"] = json!(folder_fon().join(&info.tampilan.fon));
+    }
+    t
+}
+
+/// Setelan deskripsi proyek; sebelum diubah, diambil dari pengaturan aplikasi lama yang ikut disalin.
+fn setelan(folder: &Path, info: &proyek::Info) -> Setelan {
+    info.deskripsi.clone().unwrap_or_else(|| {
+        let lama = fs::read(folder.join("audio/pengaturan_pembaca.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        deskripsi::dari_lama(deskripsi::bawaan(&info.nama, &info.penulis), &lama)
+    })
+}
+
+#[tauri::command(async)]
+pub fn info_proyek(app: AppHandle, id: String) -> Result<Value, String> {
+    let folder = dir(&app, &id)?;
+    let info = proyek::info(&folder)?;
+    let fon: Vec<_> = FON.iter().filter(|f| folder_fon().join(f.1).is_file()).collect();
+    Ok(json!({ "tampilan": info.tampilan, "deskripsi": setelan(&folder, &info), "fon": fon,
+               "maskot": folder.join("maskot.png").is_file(), "sampul": folder.join("sampul.png").is_file(),
+               "nama_pena": proyek::profil(&akar(&app)?).nama_pena }))
+}
+
+#[tauri::command(async)]
+pub fn simpan_proyek(app: AppHandle, id: String, tampilan: proyek::Tampilan, deskripsi: Setelan) -> Result<(), String> {
+    let folder = dir(&app, &id)?;
+    let mut info = proyek::info(&folder)?;
+    let warna = |w: &str| w.len() == 7 && w.starts_with('#') && w[1..].chars().all(|c| c.is_ascii_hexdigit());
+    if ![&tampilan.latar, &tampilan.tinta, &tampilan.redup].iter().all(|w| warna(w)) {
+        return Err("Warna tidak sah.".into());
+    }
+    if !tampilan.fon.is_empty() && !FON.iter().any(|f| f.1 == tampilan.fon) {
+        return Err("Fon tidak dikenal.".into());
+    }
+    info.tampilan = tampilan;
+    info.tampilan.detik_gambar = info.tampilan.detik_gambar.clamp(0.0, 30.0);
+    info.deskripsi = Some(deskripsi);
+    proyek::simpan_info(&folder, &info)
+}
+
+/// Ganti `tujuan` dengan gambar pilihan pengguna, atau singkirkan (`hapus`). Yang lama disimpan sebagai cadangan.
+fn ganti_gambar(app: &AppHandle, tujuan: &Path, hapus: bool) -> Result<bool, String> {
+    let lama = tujuan.with_extension("png.lama");
+    if hapus {
+        if tujuan.is_file() {
+            fs::rename(tujuan, lama).map_err(|e| e.to_string())?;
+        }
+        return Ok(true);
+    }
+    let Some(f) = app.dialog().file().add_filter("Gambar", &["png", "jpg", "jpeg", "webp"]).blocking_pick_file() else { return Ok(false) };
+    let asal = f.into_path().map_err(|e| e.to_string())?;
+    if tujuan.is_file() {
+        fs::copy(tujuan, lama).map_err(|e| e.to_string())?;
+    }
+    fs::copy(&asal, tujuan).map_err(|e| format!("Gagal menyalin gambar: {e}"))?;
+    Ok(true)
+}
+
+/// jenis: "maskot", "latar", atau "sampul" (kartu di halaman depan).
+#[tauri::command(async)]
+pub fn gambar_proyek(app: AppHandle, id: String, jenis: String, hapus: bool) -> Result<(), String> {
+    let folder = dir(&app, &id)?;
+    let mut info = proyek::info(&folder)?;
+    let nama = match jenis.as_str() {
+        "maskot" => "maskot.png",
+        "latar" => "latar.png", // isinya boleh JPG; pembaca gambar mengenali dari isi
+        "sampul" => "sampul.png",
+        _ => return Err("Jenis gambar tidak dikenal.".into()),
+    };
+    if ganti_gambar(&app, &folder.join(nama), hapus)? && jenis == "latar" {
+        info.tampilan.latar_gambar = if hapus { String::new() } else { nama.into() };
+        proyek::simpan_info(&folder, &info)?;
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn info_profil(app: AppHandle) -> Result<Value, String> {
+    let akar = akar(&app)?;
+    Ok(json!({ "nama_pena": proyek::profil(&akar).nama_pena, "maskot": akar.join("maskot.png").is_file() }))
+}
+
+#[tauri::command(async)]
+pub fn simpan_profil(app: AppHandle, nama_pena: String) -> Result<(), String> {
+    proyek::simpan_profil(&akar(&app)?, &proyek::Profil { nama_pena: nama_pena.trim().chars().take(40).collect() })
+}
+
+#[tauri::command(async)]
+pub fn gambar_profil(app: AppHandle, hapus: bool) -> Result<(), String> {
+    let akar = akar(&app)?;
+    proyek::profil(&akar); // isi awal dibuat lebih dulu, supaya tidak menimpa pilihan ini
+    fs::create_dir_all(&akar).map_err(|e| e.to_string())?;
+    ganti_gambar(&app, &akar.join("maskot.png"), hapus).map(|_| ())
+}
+
+#[tauri::command(async)]
+pub fn maskot_profil(app: AppHandle) -> Result<Response, String> {
+    Ok(Response::new(fs::read(akar(&app)?.join("maskot.png")).map_err(|e| e.to_string())?))
+}
+
+fn bahan(folder: &Path, stems: &[String]) -> Result<Vec<Value>, String> {
+    let vol: HashMap<String, String> = proyek::daftar_bab(folder).into_iter().map(|b| (b.stem, b.vol)).collect();
+    stems
+        .iter()
+        .map(|s| {
+            let b = proyek::baca_bab(folder, s)?;
+            let paragraf: Vec<&str> = b.suara.iter().filter(|x| x.tag == "p").map(|x| x.teks.as_str()).collect();
+            Ok(json!({ "stem": s, "judul": b.judul, "volume": vol.get(s).cloned().unwrap_or_default(), "paragraf": paragraf, "gambar": b.gambar }))
+        })
+        .collect()
+}
+
+#[tauri::command(async)]
+pub fn pratinjau_video(app: AppHandle, id: String, stem: String, i: i64) -> Result<Value, String> {
+    let mut t = dasar(&app, &id)?;
+    t["pilih"] = json!(bahan(&dir(&app, &id)?, &[stem])?);
+    t["i"] = json!(i);
+    mesin(&app, "pratinjau", &t, &|_| {})
+}
+
+#[tauri::command(async)]
+pub fn model_whisper(app: AppHandle, id: String) -> Result<Value, String> {
+    let t = dasar(&app, &id)?;
+    Ok(json!({ "daftar": mesin(&app, "model", &t, &|_| {})?, "pilih": t["model"] }))
+}
+
+/// Berlaku untuk semua proyek; kosong berarti otomatis.
+#[tauri::command(async)]
+pub fn pilih_model(app: AppHandle, model: String) -> Result<(), String> {
+    fs::write(akar(&app)?.join("model_whisper.txt"), model).map_err(|e| format!("Gagal menyimpan pilihan model: {e}"))
+}
+
+#[derive(Default)]
+pub struct TugasVideo(pub std::sync::Arc<AtomicBool>);
+
+#[tauri::command(async)]
+pub fn batal_video(app: AppHandle) -> Result<(), String> {
+    fs::write(akar(&app)?.join(".kerja/batal"), "").map_err(|e| format!("Tidak bisa membatalkan: {e}"))
+}
+
+#[tauri::command(async)]
+pub fn buat_video(app: AppHandle, tugas: State<TugasVideo>, id: String, stems: Vec<String>) -> Result<(), String> {
+    let folder = dir(&app, &id)?;
+    let cfg = baca_cfg(&berkas_cfg(&app, &id)?)?;
+    let kamus: HashMap<String, String> = if cfg.pakai_kamus {
+        suara::baca_kamus(&fs::read_to_string(folder.join("audio/kamus.txt")).unwrap_or_default()).into_iter().collect()
+    } else {
+        HashMap::new()
+    };
+    let mut t = dasar(&app, &id)?;
+    let batal = akar(&app)?.join(".kerja/batal");
+    t["pilih"] = json!(bahan(&folder, &stems)?);
+    t["suara"] = json!(cfg.suara);
+    t["kecepatan"] = json!(cfg.kecepatan);
+    t["bacakan_judul"] = json!(cfg.bacakan_judul);
+    t["kamus"] = json!(kamus);
+    t["detik_gambar"] = json!(proyek::info(&folder)?.tampilan.detik_gambar);
+    t["batal"] = json!(batal);
+    if tugas.0.swap(true, Ordering::SeqCst) {
+        return Err("Masih ada video yang sedang dibuat.".into());
+    }
+    let _ = fs::remove_file(&batal);
+    let jalan = tugas.0.clone();
+    std::thread::spawn(move || {
+        let hasil = mesin(&app, "video", &t, &|v| {
+            if let Some(l) = v.get("log") {
+                let _ = app.emit("log", l.as_str());
+            } else {
+                let _ = app.emit("video-maju", v.get("progres"));
+            }
+        });
+        let pesan = match hasil {
+            Ok(nama) => format!("Video selesai: {}", nama.as_str().unwrap_or("")),
+            Err(e) if e == "DIBATALKAN" => "Video dibatalkan.".into(),
+            Err(e) => format!("Gagal membuat video: {e}"),
+        };
+        let _ = app.emit("log", &pesan);
+        jalan.store(false, Ordering::SeqCst);
+        let _ = app.emit("video-selesai", pesan);
+    });
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn daftar_video(app: AppHandle, id: String) -> Result<Value, String> {
+    mesin(&app, "daftar", &dasar(&app, &id)?, &|_| {})
+}
+
+#[tauri::command(async)]
+pub fn buat_thumbnail(app: AppHandle, id: String, no: u64, tegak: bool) -> Result<Value, String> {
+    let mut t = dasar(&app, &id)?;
+    t["no"] = json!(no);
+    t["tegak"] = json!(tegak);
+    mesin(&app, "thumbnail", &t, &|_| {})
+}
+
+fn berkas_catatan(folder: &Path) -> PathBuf {
+    folder.join("audio/video/daftar_video.json")
+}
+
+fn baca_catatan(folder: &Path) -> Result<Vec<Value>, String> {
+    let p = berkas_catatan(folder);
+    serde_json::from_slice(&fs::read(&p).map_err(|e| format!("Daftar video tidak terbaca: {e}"))?).map_err(|e| format!("Daftar video rusak: {e}"))
+}
+
+#[tauri::command(async)]
+pub fn simpan_desk(app: AppHandle, id: String, no: u64, teks: String) -> Result<(), String> {
+    let folder = dir(&app, &id)?;
+    let mut catatan = baca_catatan(&folder)?;
+    let c = catatan.iter_mut().find(|c| c["no"] == no).ok_or("Video itu tidak ada di daftar.")?;
+    c["desk"] = json!(teks);
+    simpan(&berkas_catatan(&folder), &serde_json::to_vec(&catatan).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+pub fn buat_deskripsi(app: AppHandle, id: String, no: u64) -> Result<String, String> {
+    let folder = dir(&app, &id)?;
+    let info = proyek::info(&folder)?;
+    let s = setelan(&folder, &info);
+    let catatan = baca_catatan(&folder)?;
+    let c = catatan.iter().find(|c| c["no"] == no).ok_or("Video itu tidak ada di daftar.")?;
+    let mut isi = Vec::new();
+    for stem in c["bab"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let b = proyek::baca_bab(&folder, stem)?;
+        let teks = b.suara.iter().filter(|x| x.tag == "p").map(|x| x.teks.as_str()).collect::<Vec<_>>().join("\n");
+        if !teks.is_empty() {
+            isi.push((b.judul, teks));
+        }
+    }
+    if isi.is_empty() {
+        return Err("Bab di video ini tidak punya teks.".into());
+    }
+    let cfg = baca_cfg(&berkas_cfg(&app, &id)?)?;
+    let kunci = daftar_kunci()?;
+    let model = if !s.desk_model.is_empty() {
+        vec![s.desk_model.clone()]
+    } else {
+        let mut hasil = Err("API key Gemini belum diisi (tab Suara).".to_string());
+        for k in &kunci {
+            hasil = deskripsi::model_teks(k);
+            if hasil.is_ok() {
+                break;
+            }
+        }
+        hasil?.into_iter().take(3).collect()
+    };
+    let kuota = berkas_bersama(&app, &id, "kuota_gemini.json", "kuota_gemini.json")?;
+    let batal = AtomicBool::new(false);
+    let log = |t: String| {
+        let _ = app.emit("log", t);
+    };
+    let mut sesi = Sesi::baru(kunci, model, cfg.nama_kunci, kuota, &batal, &log);
+    let desk = deskripsi::susun(&deskripsi::ringkas(&mut sesi, &deskripsi::susun_prompt(&isi))?, &s);
+    simpan_desk(app.clone(), id, no, desk.clone())?;
+    Ok(desk)
+}
+
+#[tauri::command(async)]
+pub fn model_teks() -> Result<Vec<String>, String> {
+    let mut hasil = Ok(Vec::new());
+    for k in daftar_kunci()? {
+        hasil = deskripsi::model_teks(&k);
+        if hasil.is_ok() {
+            break;
+        }
+    }
+    hasil
+}
+
+#[tauri::command(async)]
+pub fn hapus_blok(app: AppHandle, id: String, stem: String, nomor: usize, teks: Option<String>) -> Result<(), String> {
+    proyek::hapus_blok(&dir(&app, &id)?, &stem, nomor, teks)
+}
+
+#[tauri::command(async)]
+pub fn impor_epub(app: AppHandle) -> Result<Option<String>, String> {
+    let Some(f) = app.dialog().file().add_filter("EPUB", &["epub"]).blocking_pick_file() else { return Ok(None) };
+    let akar = akar(&app)?;
+    fs::create_dir_all(&akar).map_err(|e| e.to_string())?;
+    epub::impor(&f.into_path().map_err(|e| e.to_string())?, &akar).map(Some)
+}
+
+#[tauri::command(async)]
+pub fn buka_video(app: AppHandle, id: String) -> Result<(), String> {
+    let p = dir(&app, &id)?.join("audio/video");
+    fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+    app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| format!("Tidak bisa membuka folder: {e}"))
+}

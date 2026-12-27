@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scriptora</title>
+<link rel="stylesheet" href="gaya.css">
+</head>
+<body>
+<main id="proyek" class="layar">
+  <div class="kepala"><h1>Proyek Anda</h1><button id="bukaglobal">Pengaturan global</button><button class="utama" id="impor">Impor novel (EPUB)</button></div>
+  <p id="status" role="status"></p>
+  <div class="kisi" id="kisi"></div>
+</main>
+
+<main id="global" class="layar" hidden>
+  <div class="isiglobal">
+    <p><button id="tutupglobal">‹ Semua proyek</button></p>
+    <h1>Pengaturan global</h1>
+  <div class="kotak">
+    <h2>Profil</h2>
+    <p><small>Dipakai semua proyek, kecuali proyek yang diisi sendiri di tab Pengaturan-nya.</small></p>
+    <label class="atur">Nama pena <input id="namapena" maxlength="40"></label>
+    <div class="atur"><span>Maskot</span><span class="tombol"><img id="maskotprofil" alt="Maskot profil" hidden><button id="pilihprofil">Pilih gambar</button><button id="hapusprofil">Tanpa maskot</button></span></div>
+    <p id="pesanprofil" role="status"></p>
+  </div>
+  </div>
+</main>
+
+<div id="kerja" class="layar" hidden>
+  <nav aria-label="Daftar bab">
+    <button id="kembali">‹ Semua proyek</button>
+    <b id="namaproyek"></b>
+    <input id="cari" class="field" placeholder="Cari judul atau nomor…" aria-label="Cari bab">
+    <div id="daftarbab"></div>
+    <button id="folder">Buka folder proyek</button>
+  </nav>
+  <main>
+    <div class="tab">
+      <button id="tabbaca" aria-pressed="true">Baca</button><button id="tabsuara" aria-pressed="false">Buat suara</button><button id="tabvideo" aria-pressed="false">Video</button><button id="tabdaftar" aria-pressed="false">Daftar video</button><button id="tabatur" aria-pressed="false">Pengaturan</button>
+      <span id="maju" role="status"></span><button id="batal" hidden>Batal</button><button id="tombollog">Log</button>
+    </div>
+    <div id="isi"><article id="teks"><p>Pilih satu bab di daftar.</p></article>
+      <section id="suara" class="panel" hidden>
+        <div class="aksi"><button class="utama" id="buat" disabled>Buat MP3</button><span id="pesan" role="status">Centang bab di daftar kiri.</span></div>
+        <div class="kotak">
+          <h2>Suara</h2>
+          <label class="atur">Pembaca <select id="pilihsuara">
+          <option value="id-ID-ArdiNeural">Ardi (Edge, Indonesia, pria)</option>
+          <option value="id-ID-GadisNeural">Gadis (Edge, Indonesia, wanita)</option>
+          <option value="en-US-AndrewMultilingualNeural">Andrew (Edge, multibahasa)</option>
+          <option value="en-US-AvaMultilingualNeural">Ava (Edge, multibahasa)</option>
+          <option value="en-US-EmmaMultilingualNeural">Emma (Edge, multibahasa)</option>
+          <option value="en-US-BrianMultilingualNeural">Brian (Edge, multibahasa)</option>
+          <option value="gemini:Sulafat">Sulafat (Gemini)</option>
+          <option value="gemini:Kore">Kore (Gemini)</option>
+          <option value="gemini:Charon">Charon (Gemini)</option>
+        </select></label>
+          <label class="atur">Kecepatan Edge (%) <input id="kecepatan" type="number" min="-50" max="50"></label>
+          <label class="atur">Bacakan judul bab <input type="checkbox" class="saklar" id="bacakan_judul"></label>
+          <label class="atur">Pakai kamus ucapan <input type="checkbox" class="saklar" id="pakai_kamus"></label>
+          <label class="atur">Buat ulang MP3 yang sudah ada <input type="checkbox" class="saklar" id="buat_ulang"></label>
+        </div>
+        <div class="kotak">
+          <h2>API key Gemini</h2>
+          <ol id="kunci"></ol>
+          <form id="tambah"><input id="kuncibaru" type="password" autocomplete="off" aria-label="API key baru" placeholder="Tempel API key baru"><button>Tambah</button></form>
+        </div>
+        <div class="kotak">
+          <h2>Prioritas model</h2>
+          <ol id="model"></ol>
+        </div>
+        <details class="kotak">
+          <summary>Kamus ucapan</summary>
+          <p><small>Satu baris satu aturan: tulisan asli = cara dibaca</small></p>
+          <textarea id="kamus" rows="8" aria-label="Kamus ucapan"></textarea>
+          <p><button id="simpankamus">Simpan kamus</button></p>
+        </details>
+      </section>
+      <section id="video" class="panel lebar" hidden>
+        <div class="dua">
+          <div class="kiri">
+            <div class="kotak">
+              <p class="tombol"><button class="utama" id="buatvideo" disabled>Buat video</button><button id="batalvideo" hidden>Batal</button></p>
+              <p id="pesanvideo" role="status">Centang bab di daftar kiri.</p>
+              <progress id="majuvideo" max="1" value="0" hidden></progress>
+            </div>
+            <div class="kotak">
+              <label class="tegak">Model Whisper (untuk suara Gemini) <select id="modelwhisper"></select></label>
+              <p><small id="ketmodel"></small></p>
+            </div>
+          </div>
+          <div class="kanan kotak">
+            <h2>Pratinjau <small id="pratinjaubab"></small></h2>
+            <div class="pratinjau"><img id="layar" alt="Pratinjau halaman video" hidden><img id="sampulcontoh" alt="Contoh thumbnail" hidden></div>
+            <div class="halaman"><button id="sebelum" aria-label="Halaman sebelumnya">‹</button><span id="layarke"></span><button id="sesudah" aria-label="Halaman berikutnya">›</button></div>
+          </div>
+        </div>
+      </section>
+      <section id="daftarvideo" class="panel" hidden>
+        <div id="kepaladaftar"><h2>Daftar video</h2><button id="foldervideo">Buka folder video</button></div>
+        <div id="kartuvideo"></div>
+        <div id="rincian" hidden>
+          <p><button id="kedaftar">‹ Semua video</button></p>
+          <h2 id="namavideo"></h2><p><small id="babvideo"></small></p>
+          <div class="kotak">
+            <label class="tegak">Judul video <input id="judulvideo" readonly></label>
+            <p><button id="salinjudul">Salin judul</button></p>
+          </div>
+          <div class="kotak">
+            <label class="tegak">Deskripsi <textarea id="desk" rows="14"></textarea></label>
+            <p class="tombol"><button class="utama" id="buatdesk">Buat deskripsi</button><button id="simpandesk">Simpan</button><button id="salindesk">Salin</button></p>
+          </div>
+          <div class="kotak">
+            <h2>Thumbnail</h2>
+            <p class="tombol"><button id="sampultegak">Tegak</button><button id="sampullebar">16:9</button></p>
+            <p><img id="sampul" alt="Thumbnail video" hidden></p>
+          </div>
+          <p id="pesandaftar" role="status"></p>
+        </div>
+      </section>
+      <section id="atur" class="panel" hidden>
+        <div class="kotak">
+        <h2>Tampilan video dan thumbnail</h2>
+        <label>Warna latar <input type="color" id="latar"></label>
+        <label>Warna teks <input type="color" id="tinta"></label>
+        <label>Warna teks kecil <input type="color" id="redup"></label>
+        <label>Jenis huruf <select id="fon"></select></label>
+        <label>Gambar latar <button id="pilihlatar">Pilih gambar</button> <button id="hapuslatar">Pakai warna saja</button></label>
+        <label>Gambar sampul proyek <button id="pilihsampul">Pilih gambar</button> <button id="hapussampul">Pakai maskot</button> <small id="ketsampul"></small></label>
+        <label>Maskot <button id="pilihmaskot">Pilih gambar</button> <button id="hapusmaskot">Ikut profil</button> <small id="ketmaskot"></small></label>
+        <label>Nama di bawah halaman <input id="nama_tanda" maxlength="40"></label>
+        <label>Detik per gambar di akhir video (0 = tanpa) <input type="number" id="detik_gambar" min="0" max="30" step="0.5"></label>
+        <p><button id="warnabawaan">Kembalikan warna bawaan</button></p>
+        </div>
+        <div class="kotak">
+        <h2>Deskripsi video</h2>
+        <label class="tegak">Pembuka <textarea id="desk_intro" rows="4"></textarea></label>
+        <label class="tegak">Catatan <textarea id="desk_catatan" rows="5"></textarea></label>
+        <label class="tegak">Tagar <textarea id="desk_tagar" rows="3"></textarea></label>
+        <label><input type="checkbox" id="desk_sertakan_link"> Sertakan link dukungan</label>
+        <label class="tegak">Link dukungan <input id="desk_link"></label>
+        <label>Model teks <select id="desk_model"><option value="">Otomatis (Flash terbaru)</option></select> <button id="muatmodel">Muat daftar</button></label>
+        <p><button class="utama" id="simpanatur">Simpan pengaturan</button> <span id="pesanatur" role="status"></span></p>
+        </div>
+      </section>
+    </div>
+    <div class="pemutar">
+      <button id="main" aria-label="Putar" disabled></button>
+      <div class="lagu">
+        <span id="judulaudio">Belum ada audio</span>
+        <div class="garis"><span id="kini">0:00</span><input id="geser" type="range" min="0" max="1000" value="0" aria-label="Posisi audio" disabled><span id="lama">0:00</span></div>
+      </div>
+      <button id="bisu" aria-pressed="false">Bisukan</button>
+      <select id="laju" aria-label="Laju"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+      <audio id="audio"></audio>
+    </div>
+  </main>
+</div>
+<dialog id="yakin" aria-labelledby="judulyakin">
+  <h2 id="judulyakin"></h2>
+  <p id="isiyakin"></p>
+  <p class="tombol"><button id="batalhapus" autofocus>Batal</button><button id="yahapus">Hapus permanen</button></p>
+  <p id="pesanhapus" role="alert"></p>
+</dialog>
+<aside id="log" hidden aria-label="Log">
+  <header><b>Log</b><button id="bersihlog">Bersihkan</button><button id="tutuplog">Kecilkan</button></header>
+  <pre id="isilog"></pre>
+</aside>
+<script src="app.js"></script>
+<script src="suara.js"></script>
+<script src="video.js"></script>
+</body>
+</html>

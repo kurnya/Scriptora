@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Scriptora",
+  "mainBinaryName": "Scriptora",
+  "version": "1.0.3",
+  "identifier": "id.scriptora.app",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Scriptora", "width": 1200, "height": 800, "minWidth": 800, "minHeight": 560, "center": true }],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": { "../mesin/mesin.py": "mesin/mesin.py", "../mesin/video_bab.py": "mesin/video_bab.py" },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico", "icons/icon.png"],
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "languages": ["Indonesian", "English"] } }
+  }
+}
