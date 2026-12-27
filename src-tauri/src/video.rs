@@ -293,9 +293,6 @@ pub fn buat_video(app: AppHandle, tugas: State<TugasVideo>, id: String, stems: V
     let mut t = dasar(&app, &id)?;
     let batal = akar(&app)?.join(".kerja/batal");
     t["pilih"] = json!(bahan(&folder, &stems)?);
-    t["suara"] = json!(cfg.suara);
-    t["kecepatan"] = json!(cfg.kecepatan);
-    t["bacakan_judul"] = json!(cfg.bacakan_judul);
     t["kamus"] = json!(kamus);
     t["detik_gambar"] = json!(proyek::info(&folder)?.tampilan.detik_gambar);
     t["batal"] = json!(batal);

@@ -31,7 +31,7 @@ function hitungBatch(tulis) {
   $('#buatbatch').disabled = !n || videoSibuk;
   if (!tulis || !$('#batchdari').value || !$('#batchsampai').value) return;
   if (!r) return teksDi('#ketbatch', 'Chapter itu tidak ada di daftar, atau urutannya terbalik.');
-  const tanpa = $('#pilihsuara').value.startsWith('gemini:') ? r.kelompok.flat().filter((b) => b.status !== 'mp3').length : 0;
+  const tanpa = r.kelompok.flat().filter((b) => b.status !== 'mp3').length;
   teksDi('#ketbatch', [`${n} video`, n && `Chapter ${sebut(r.kelompok[0])}${n > 1 ? ` sampai ${sebut(r.kelompok[n - 1])}` : ''}`,
     r.dilewati && `${r.dilewati} dilewati (sudah ada)`, tanpa && `${tanpa} bab belum punya MP3, videonya akan gagal`].filter(Boolean).join(' · '));
 }
@@ -194,6 +194,25 @@ function aturVideoSibuk(v) {
   videoSibuk = v; $('#batalvideo').hidden = !v; $('#majuvideo').hidden = !v; hitungVideo(terpilih().length);
 }
 
+let semuaVideo = [], lihatTerbit = false;
+// sudah publish = dicentang di YouTube dan TikTok
+const terbit = (v) => Boolean(v.yt && v.tt);
+function tampilDaftar() {
+  const arah = ingat('urutvideo') === 'baru' ? -1 : 1;
+  $('#urutvideo').value = arah < 0 ? 'baru' : 'lama';
+  const isi = semuaVideo.filter((v) => terbit(v) === lihatTerbit).sort((a, b) => arah * (a.urut - b.urut)), sudah = semuaVideo.filter(terbit).length;
+  for (const [s, ya, nama, n] of [['#belumpublish', false, 'Belum publish', semuaVideo.length - sudah], ['#sudahpublish', true, 'Sudah publish', sudah]]) {
+    teksDi(s, `${nama} (${n})`); $(s).setAttribute('aria-pressed', lihatTerbit === ya);
+  }
+  $('#kartuvideo').replaceChildren(...isi.map((v) => el('button', {className: 'kartuv', onclick: () => rincian(v)},
+    el('b', {className: 'nomor', textContent: v.urut, ariaLabel: `Video ${v.urut}`}),
+    el('span', {className: 'isiv'}, el('span', {textContent: v.file.replace(/\.mp4$/i, '')}), el('small', {textContent: `${v.bab.length} bab${v.desk ? ' · ada deskripsi' : ''}`})),
+    ...[['yt', 'YouTube', 'yticon.webp'], ['tt', 'TikTok', 'tiktokicon.webp']].filter(([k]) => v[k]).map(([, nama, ikon]) => el('img', {className: 'lencana', src: ikon, alt: `Sudah di ${nama}`, title: `Sudah di ${nama}`})))));
+  if (!isi.length) $('#kartuvideo').append(el('p', {textContent: !semuaVideo.length ? 'Belum ada video.' : lihatTerbit ? 'Belum ada yang dicentang di YouTube dan TikTok.' : 'Semua video sudah publish.'}));
+}
+$('#urutvideo').onchange = (e) => { simpan('urutvideo', e.target.value); tampilDaftar(); };
+$('#belumpublish').onclick = () => { lihatTerbit = false; tampilDaftar(); };
+$('#sudahpublish').onclick = () => { lihatTerbit = true; tampilDaftar(); };
 async function muatDaftar() {
   hentikanVideo();
   const untuk = id;
@@ -202,11 +221,7 @@ async function muatDaftar() {
   try {
     const daftar = await invoke('daftar_video', {id: untuk});
     if (untuk !== id) return;
-    $('#kartuvideo').replaceChildren(...daftar.map((v) => el('button', {className: 'kartuv', onclick: () => rincian(v)},
-      el('b', {className: 'nomor', textContent: v.urut, ariaLabel: `Video ${v.urut}`}),
-      el('span', {className: 'isiv'}, el('span', {textContent: v.file.replace(/\.mp4$/i, '')}), el('small', {textContent: `${v.bab.length} bab${v.desk ? ' · ada deskripsi' : ''}`})),
-      ...[['yt', 'YouTube', 'yticon.webp'], ['tt', 'TikTok', 'tiktokicon.webp']].filter(([k]) => v[k]).map(([, nama, ikon]) => el('img', {className: 'lencana', src: ikon, alt: `Sudah di ${nama}`, title: `Sudah di ${nama}`})))));
-    if (!daftar.length) $('#kartuvideo').append(el('p', {textContent: 'Belum ada video.'}));
+    semuaVideo = daftar; tampilDaftar();
   } catch (e) { $('#kartuvideo').replaceChildren(el('p', {textContent: String(e)})); }
 }
 

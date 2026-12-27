@@ -13,7 +13,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const URL: &str = "https://generativelanguage.googleapis.com/v1beta";
 pub const MODEL: [&str; 4] =
     ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
-const MAKS_KARAKTER: usize = 6000;
+const PAS_KARAKTER: usize = 7800; // potongan yang sudah sepanjang ini tidak ditambah paragraf lagi
+const MAKS_KARAKTER: usize = 8000; // paragraf yang melewati PAS masih ikut selama tidak melewati ini
 const JEDA_429: f64 = 65.0;
 
 #[derive(Debug, Clone)]
@@ -88,7 +89,8 @@ pub fn limit_harian(pesan: &str) -> Option<f64> {
     }
 }
 
-pub fn potong_teks(teks: &str, maks: usize) -> Vec<String> {
+/// Memotong di batas paragraf; hanya paragraf yang sendirian melebihi `maks` yang dipotong di spasi.
+pub fn potong_teks(teks: &str, pas: usize, maks: usize) -> Vec<String> {
     let (mut out, mut kini) = (Vec::new(), String::new());
     let panjang = |s: &str| s.chars().count();
     for p in teks.split("\n\n") {
@@ -102,7 +104,7 @@ pub fn potong_teks(teks: &str, maks: usize) -> Vec<String> {
             out.push(p[..i].to_string());
             p = p[i..].trim().to_string();
         }
-        if !kini.is_empty() && panjang(&kini) + panjang(&p) + 2 > maks {
+        if !kini.is_empty() && (panjang(&kini) >= pas || panjang(&kini) + panjang(&p) + 2 > maks) {
             out.push(std::mem::replace(&mut kini, p));
         } else if kini.is_empty() {
             kini = p;
@@ -197,7 +199,7 @@ fn di_utas_sendiri<T: Send>(kerja: impl FnOnce() -> T + Send) -> T {
 
 fn kirim(kunci: &str, jalur: &str, badan: Option<&serde_json::Value>) -> Result<serde_json::Value, Gagal> {
     let jaringan = |e: reqwest::Error| Gagal::Sibuk(format!("Jaringan: {e}"));
-    let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(300)).build().map_err(jaringan)?;
+    let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(600)).build().map_err(jaringan)?;
     let r = match badan {
         Some(b) => c.post(format!("{URL}{jalur}")).json(b),
         None => c.get(format!("{URL}{jalur}")),
@@ -346,7 +348,7 @@ impl<'a> Sesi<'a> {
         }
         // Server sibuk itu sementara: bab berikutnya boleh mencobanya lagi. Model yang ditolak tetap dilewati.
         self.lewati.retain(|_, p| !p.starts_with("HTTP 5") && !p.starts_with("Jaringan"));
-        let bagian = potong_teks(teks, MAKS_KARAKTER);
+        let bagian = potong_teks(teks, PAS_KARAKTER, MAKS_KARAKTER);
         let mut pcm = Vec::new();
         for (i, t) in bagian.iter().enumerate() {
             if bagian.len() > 1 {
@@ -388,8 +390,12 @@ mod uji {
 
     #[test]
     fn potong_dan_batas_harian() {
-        assert_eq!(potong_teks("aaaa\n\nbbbb\n\ncccc", 10), ["aaaa\n\nbbbb", "cccc"]);
-        assert_eq!(potong_teks("satu dua tiga", 6), ["satu", "dua", "tiga"]);
+        assert_eq!(potong_teks("aaaa\n\nbbbb\n\ncccc", 10, 10), ["aaaa\n\nbbbb", "cccc"]);
+        // lewat target: paragraf berikutnya pindah; belum sampai target: ikut selama muat sampai maks
+        assert_eq!(potong_teks("aaaaaaaa\n\nbb", 8, 20), ["aaaaaaaa", "bb"]);
+        assert_eq!(potong_teks("aaaaaa\n\nbbbb\n\ncc", 8, 12), ["aaaaaa\n\nbbbb", "cc"]);
+        assert_eq!(potong_teks("aaaaaa\n\nbbbbbbb", 8, 12), ["aaaaaa", "bbbbbbb"]);
+        assert_eq!(potong_teks("satu dua tiga", 6, 6), ["satu", "dua", "tiga"]);
         assert_eq!(limit_harian("retry in 2h3m4s"), Some(7384.0));
         assert_eq!(limit_harian("Please retry in 30s."), None);
         assert!(limit_harian("limit per day reached").is_some());

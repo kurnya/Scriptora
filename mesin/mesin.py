@@ -2,7 +2,6 @@
 
 Keluaran: satu JSON per baris ({"progres"}, {"log"}, lalu {"hasil"} atau {"galat"}).
 """
-import asyncio
 import base64
 import json
 import os
@@ -125,7 +124,6 @@ def video(t):
     folder = proyek / "audio" / "video"
     pilih = t["pilih"]
     ganti = _ganti(t["kamus"])
-    suara = t["suara"]
 
     def cek_batal():
         if os.path.exists(t["batal"]):
@@ -144,45 +142,20 @@ def video(t):
     tujuan = folder / f"{nama}.mp4"
     progres = lambda i, n, ket: kirim(progres=[i, n, ket])
     log = lambda teks: kirim(log=teks)
+    # video hanya memakai MP3 yang sudah ada: tidak pernah membuat suara sendiri
     mp3 = [proyek / "audio" / "mp3" / f"{b['stem']}.mp3" for b in pakai]
     kurang = [b["judul"] for b, m in zip(pakai, mp3) if not (m.exists() and m.stat().st_size > 0)]
-    # MP3 yang sudah jadi selalu dipakai, apa pun suara yang sedang dipilih di tab Buat suara
-    dari_mp3 = not kurang or suara.startswith("gemini:")
-    sumber = "memakai MP3 yang sudah ada" if dari_mp3 else f"suara Edge {suara}"
-    log(f"Membuat video {tujuan.name} ({len(pakai)} bab, {sumber})...")
-
-    if dari_mp3:
-        # video tidak pernah meminta suara ke Gemini: semua bab harus sudah punya MP3
-        if kurang:
-            sisa = f" (dan {len(kurang) - 5} lagi)" if len(kurang) > 5 else ""
-            raise ValueError(f"Belum ada MP3 untuk {', '.join(kurang[:5])}{sisa}. "
-                             "Buat MP3 bab itu dulu, lalu tekan Buat Video lagi.")
-        video_bab.siapkan_model(t.get("folder_model"), log, cek_batal, progres)
-        layar, detik = video_bab.buat_video_mp3(
-            [(b["judul"], b["paragraf"], m) for b, m in zip(pakai, mp3)], tujuan, ganti, cek_batal,
-            lambda: os.path.exists(t["batal"]), progres, log,
-            kunci_groq=os.environ.get("GROQ_API_KEY", "").split(),
-            paralel=t.get("mode") != "normal", **tambahan)
-    else:
-        import edge_tts
-
-        def sintesis(teks, mp3):
-            part = mp3.with_name(mp3.name + ".part")
-            for coba in (1, 2, 3):
-                cek_batal()
-                try:
-                    asyncio.run(edge_tts.Communicate(ganti(teks), voice=suara,
-                                                     rate=f"{t['kecepatan']:+d}%").save(str(part)))
-                    os.replace(part, mp3)
-                    return
-                except Exception as exc:
-                    log(f"Suara gagal ({coba}/3): {exc}")
-            raise RuntimeError("Suara gagal dibuat. Tekan Buat Video lagi untuk melanjutkan.")
-
-        layar, detik = video_bab.buat_video(
-            [(b["judul"], b["paragraf"]) for b in pakai], tujuan, sintesis,
-            f"{suara}|{t['kecepatan']}|{sorted(t['kamus'].items())}", t["bacakan_judul"], cek_batal,
-            progres, log=log, **tambahan)
+    if kurang:
+        sisa = f" (dan {len(kurang) - 5} lagi)" if len(kurang) > 5 else ""
+        raise ValueError(f"Belum ada MP3 untuk {', '.join(kurang[:5])}{sisa}. "
+                         "Buat MP3 bab itu dulu, lalu tekan Buat Video lagi.")
+    log(f"Membuat video {tujuan.name} ({len(pakai)} bab, memakai MP3 yang sudah ada)...")
+    video_bab.siapkan_model(t.get("folder_model"), log, cek_batal, progres)
+    layar, detik = video_bab.buat_video_mp3(
+        [(b["judul"], b["paragraf"], m) for b, m in zip(pakai, mp3)], tujuan, ganti, cek_batal,
+        lambda: os.path.exists(t["batal"]), progres, log,
+        kunci_groq=os.environ.get("GROQ_API_KEY", "").split(),
+        paralel=t.get("mode") != "normal", **tambahan)
     catat(folder, tujuan.name, [b["stem"] for b in pakai])
     log(f"Berhasil: {tujuan} ({layar} layar, {int(detik // 60)} menit {int(detik % 60)} detik)")
     return tujuan.name

@@ -173,6 +173,10 @@ dialog .tombol{justify-content:flex-end;margin-top:14px!important}
 #log #tablog button{background:transparent;color:#eef2ef;padding:0 10px;font-size:13px}
 #log #tablog [aria-pressed=true]{background:#ffffff26;font-weight:600}
 #kepaladaftar h2{flex:1}
+#kepaladaftar{flex-wrap:wrap}
+.panel #saringvideo{flex-basis:100%;margin:0}
+#kepaladaftar .urutkan{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--muted);font-size:13px}
+#urutvideo{border:0;background:var(--field);color:var(--ink);border-radius:10px;padding:8px 12px;min-height:40px;font:inherit}
 #aturdesk .tombol select{flex:1;min-width:0}
 .panel p.balik,#global p.balik{margin:0 0 16px}
 .panel #aturdesk>h2,.panel #rincian>h2{margin:0}
