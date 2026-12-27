@@ -3,6 +3,7 @@
 use crate::{akar, dir};
 use inti::gemini::{self, Sesi};
 use inti::suara::{self, Hasil, Pengaturan, DIBATALKAN};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -188,6 +189,8 @@ pub fn buat_mp3(app: AppHandle, tugas: State<Tugas>, id: String, stems: Vec<Stri
     }
     let (jalan, batal) = (tugas.jalan.clone(), tugas.batal.clone());
     batal.store(false, Ordering::SeqCst);
+    // log menyebut judul bab seperti di daftar; nomor berkas (ch033) bisa berbeda dari nomor chapter
+    let judul: HashMap<String, String> = inti::proyek::daftar_bab(&folder).into_iter().map(|b| (b.stem, b.judul)).collect();
     std::thread::spawn(move || {
         let log = |t: String| {
             let _ = app.emit("log", t);
@@ -204,13 +207,15 @@ pub fn buat_mp3(app: AppHandle, tugas: State<Tugas>, id: String, stems: Vec<Stri
                 break;
             }
             kirim("proses");
+            let bab = judul.get(&stem).unwrap_or(&stem);
+            log(format!("{bab}: mulai."));
             // panic di satu bab tidak boleh membuat tugas terkunci "masih berjalan"
             let hasil = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| suara::buat_bab(&folder, &stem, &cfg, &mut sesi)))
                 .unwrap_or_else(|_| Err("Kesalahan internal.".into()));
             match hasil {
                 Ok(Hasil::Dibuat) => {
                     dibuat += 1;
-                    log(format!("{stem}: MP3 selesai."));
+                    log(format!("{bab}: MP3 selesai."));
                     kirim("mp3");
                 }
                 Ok(Hasil::Dilewati) => {
@@ -220,7 +225,7 @@ pub fn buat_mp3(app: AppHandle, tugas: State<Tugas>, id: String, stems: Vec<Stri
                 Err(e) if e == DIBATALKAN => break,
                 Err(e) => {
                     gagal += 1;
-                    log(format!("{stem}: {e}"));
+                    log(format!("{bab}: {e}"));
                     kirim("gagal");
                     // kuota habis atau key bermasalah: bab berikutnya pasti gagal juga
                     if cfg.suara.starts_with("gemini:") && (e.contains("Kuota") || e.contains("API key") || e.contains("dikecualikan")) {
