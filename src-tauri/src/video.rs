@@ -356,6 +356,13 @@ pub fn simpan_desk(app: AppHandle, id: String, no: u64, teks: String, tiktok: Op
 }
 
 /// Tanda "sudah diunggah" per platform, diisi sendiri oleh pengguna.
+/// Halaman upload resmi, dibuka di browser bawaan. Berkasnya dipilih sendiri oleh pengguna.
+#[tauri::command(async)]
+pub fn buka_unggah(app: AppHandle, tiktok: bool) -> Result<(), String> {
+    let url = if tiktok { "https://www.tiktok.com/tiktokstudio/upload" } else { "https://www.youtube.com/upload" };
+    app.opener().open_url(url, None::<&str>).map_err(|e| format!("Browser tidak bisa dibuka: {e}"))
+}
+
 /// Jalur berkas video untuk pemutar; hanya berkas itu yang dibuka untuk tampilan.
 #[tauri::command(async)]
 pub fn putar_video(app: AppHandle, id: String, no: u64) -> Result<String, String> {

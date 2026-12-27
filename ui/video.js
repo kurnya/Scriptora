@@ -282,6 +282,21 @@ for (const k of ['yt', 'tt']) $('#sudah' + k).onchange = async (e) => {
   try { await invoke('tandai_unggah', {id, no: v.no, tiktok: k === 'tt', sudah}); v[k] = sudah; teksDi('#pesandaftar', 'Tersimpan.'); } catch (err) { e.target.checked = !sudah; teksDi('#pesandaftar', String(err)); }
 };
 $('#pilihyoutube').onclick = () => pilihPlatform(false);
+async function unggah(tiktok) {
+  try {
+    let jalur = await invoke('putar_video', {id, no: dipilih.no});
+    if (jalur.includes('\\')) jalur = jalur.replaceAll('/', '\\'); // kotak "Pilih file" Windows menolak garis miring
+    let ket = 'Lokasi video tersalin. Di halaman upload: Pilih file, Ctrl+V, Enter.';
+    try { await navigator.clipboard.writeText(jalur); } catch { ket = `Gagal menyalin. Salin sendiri: ${jalur}`; }
+    teksDi('#ketunggah', ket);
+    await invoke('buka_unggah', {tiktok});
+    // langsung ditandai; kalau batal diunggah, hilangkan centangnya sendiri
+    const c = $(tiktok ? '#sudahtt' : '#sudahyt');
+    if (!c.checked) { c.checked = true; await c.onchange({target: c}); }
+  } catch (e) { teksDi('#ketunggah', String(e)); }
+}
+$('#keyt').onclick = () => unggah(false);
+$('#kett').onclick = () => unggah(true);
 $('#pilihtiktok').onclick = () => pilihPlatform(true);
 $('#tiktok').oninput = hitungTiktok;
 $('#susuntiktok').onclick = susunTiktok;
