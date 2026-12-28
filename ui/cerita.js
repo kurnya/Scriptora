@@ -13,13 +13,14 @@ const GAMBAR = {
 };
 
 const ATURAN = `ATURAN GAYA (wajib sama di setiap bab):
-- Video potrait 1080x1920, buat dengan tipe Motion.
+- Video potrait 1080x1920, 30 fps. Hasil akhirnya satu berkas MP4 yang sudah bersuara, siap diunggah.
+- Render videonya sendiri dengan code dan gabungkan suaranya memakai ffmpeg. Jangan pakai tipe Motion, karena tipe itu tidak bisa memuat rekaman suara saya.
 - Tokoh dan latar digambar dengan code (canvas), bergaya kartun datar yang hangat. Badan semua tokoh identik: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis.
 - Tiap tokoh dibedakan oleh bentuk dan warna rambut serta warna syalnya, sesuai cirinya. Sekali dirancang, desainnya tidak diubah lagi di bab berikutnya.
 - Gerak harus luwes: tangan dan kaki melengkung, ada napas halus, kedip, ancang-ancang sebelum bergerak, dan berhenti dengan lembut. Pergantian adegan halus.
 - Latar datar dan sederhana, lantai rata di bawah, dengan cahaya lembut dan gerak kecil (lampu berkelip, bulan berpendar). Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
 - Selalu ada pembuka sekitar 4 detik (judul novel dan judul bab di atas latar, belum ada narasi) dan penutup sesudah cerita: pertanyaan narator di adegan terakhir ditampilkan sebagai tulisan selama dibacakan, lalu sekitar 3 detik tulisan "Bersambung" dan ajakan mengikuti bab berikutnya. Jangan berakhir mendadak.
-- Jangan membuat suara sendiri. Berkas suara terlampir (bagian-1, bagian-2, dst. diputar berurutan) dipakai untuk mencocokkan waktu tiap adegan, dihitung setelah pembuka. Video diekspor tanpa suara; suaranya saya gabungkan sendiri di editor video.
+- Jangan membuat suara sendiri. Pakai berkas suara terlampir (bagian-1, bagian-2, dst. diputar berurutan, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.
 - Mulut bergerak hanya pada tokoh yang tertulis sedang berbicara; saat Narator bicara, mulut tokoh diam.
 - Kalau di percakapan ini sudah ada animasi bab sebelumnya, pakai ulang code karakter, gerakan, dan latarnya.`;
 
