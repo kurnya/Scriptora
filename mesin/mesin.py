@@ -39,7 +39,7 @@ def info_video(novel, judul, volume):
     pembuka = {"novel": novel, "volume": vol,
                "judul_volume": " / ".join(v[2].strip() for v in nama_vol if v[2]), "bab": bab}
     nama = " - ".join(x for x in (vol, judul[0] if len(judul) == 1 else bab) if x)
-    return pembuka, " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", nama).split())[:150].rstrip(". ")
+    return pembuka, " ".join(re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", nama).split())[:80].rstrip(". ")  # dipakai dua kali di jalur (folder + berkas), batas Windows 260
 
 
 def baca_catatan(folder):
@@ -69,7 +69,7 @@ def catat(folder, nama, stems):
 
 def daftar(t):
     """t["bab"]: {stem: [judul, volume]}."""
-    folder = Path(t["proyek"]) / "audio" / "video"
+    folder = Path(t["proyek"]) / "video"
     hasil = []
     ada = [c for c in sorted(baca_catatan(folder), key=lambda c: c["no"]) if c["bab"] and (folder / c["file"]).is_file()]
     # "urut" (tampilan) selalu 1..n; "no" tetap, sebagai pengenal
@@ -81,19 +81,19 @@ def daftar(t):
         for k, v in (("awalan", t["awalan"]), ("volume", info["volume"].replace("Volume", "Vol.")), ("chapter", info["bab"])):
             unggah = unggah.replace("{" + k + "}", v)
         unggah = " ".join(unggah.split())
-        hasil.append({"no": c["no"], "urut": urut, "file": c["file"], "desk": c.get("desk", ""), "tiktok": c.get("tiktok", ""), "bab": judul,
+        hasil.append({"no": c["no"], "urut": urut, "file": Path(c["file"]).name, "desk": c.get("desk", ""), "tiktok": c.get("tiktok", ""), "bab": judul,
                       "yt": c.get("unggah_yt", False), "tt": c.get("unggah_tt", False),
                       "stems": c["bab"], "judul": unggah})
     return hasil
 
 
 def thumbnail(t):
-    folder = Path(t["proyek"]) / "audio" / "video"
+    folder = Path(t["proyek"]) / "video"
     c = next(c for c in baca_catatan(folder) if c["no"] == t["no"])
     bab = [t["bab"].get(s, [s, ""]) for s in c["bab"]]
     info = info_video(t["novel"], [b[0] for b in bab], [b[1] for b in bab])[0]
     data = video_bab.thumbnail(info, t["tegak"])
-    berkas = folder / f"{Path(c['file']).stem} - thumbnail{'' if t['tegak'] else ' 16x9'}.jpg"
+    berkas = (folder / c["file"]).parent / f"{Path(c['file']).stem} - thumbnail{'' if t['tegak'] else ' 16x9'}.jpg"
     berkas.write_bytes(data)
     return {"file": berkas.name, "src": "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")}
 
@@ -121,7 +121,7 @@ def _ganti(kamus):
 
 def video(t):
     proyek = Path(t["proyek"])
-    folder = proyek / "audio" / "video"
+    folder = proyek / "video"
     pilih = t["pilih"]
     ganti = _ganti(t["kamus"])
 
@@ -139,7 +139,8 @@ def video(t):
     pembuka, nama = info_video(t["novel"], judul, [b["volume"] for b in pakai])
     tambahan = {"pembuka": pembuka, "gambar": gambar, "detik_gambar": t["detik_gambar"],
                 "volume": {b["judul"]: b["volume"].partition(":")[0] for b in pakai}}
-    tujuan = folder / f"{nama}.mp4"
+    # satu folder per video, namanya sama dengan videonya
+    tujuan = folder / pembuka["volume"] / nama / f"{nama}.mp4"
     progres = lambda i, n, ket: kirim(progres=[i, n, ket])
     log = lambda teks: kirim(log=teks)
     # video hanya memakai MP3 yang sudah ada: tidak pernah membuat suara sendiri
@@ -155,8 +156,8 @@ def video(t):
         [(b["judul"], b["paragraf"], m) for b, m in zip(pakai, mp3)], tujuan, ganti, cek_batal,
         lambda: os.path.exists(t["batal"]), progres, log,
         kunci_groq=os.environ.get("GROQ_API_KEY", "").split(),
-        paralel=t.get("mode") != "normal", **tambahan)
-    catat(folder, tujuan.name, [b["stem"] for b in pakai])
+        paralel=t.get("mode") != "normal", cache_di=folder, **tambahan)
+    catat(folder, tujuan.relative_to(folder).as_posix(), [b["stem"] for b in pakai])
     log(f"Berhasil: {tujuan} ({layar} layar, {int(detik // 60)} menit {int(detik % 60)} detik)")
     return tujuan.name
 

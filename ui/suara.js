@@ -89,7 +89,7 @@ for (const b of document.querySelectorAll('#tablog button')) b.onclick = () => {
   tampilLog();
 };
 
-const TAB = {tabbaca: 'teks', tabsuara: 'suara', tabvideo: 'video', tabdaftar: 'daftarvideo', tabatur: 'atur'};
+const TAB = {tabbaca: 'teks', tabsuara: 'suara', tabvideo: 'video', tabdaftar: 'daftarvideo', tabcerita: 'cerita', tabatur: 'atur'};
 function pindah(tab) {
   for (const [t, panel] of Object.entries(TAB)) { $('#' + t).ariaPressed = t === tab; $('#' + panel).hidden = t !== tab; }
   $('#isi').scrollTop = 0;

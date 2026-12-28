@@ -4,4 +4,5 @@ pub mod teks;
 pub mod gemini;
 pub mod suara;
 pub mod deskripsi;
+pub mod cerita;
 pub mod epub;

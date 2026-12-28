@@ -134,14 +134,26 @@ pub fn golongkan(status: u16, pesan: String) -> Gagal {
     }
 }
 
-/// Satu permintaan suara -> PCM 16-bit mono 24 kHz. Berjalan di utas lain supaya Batal tidak menunggu jawaban.
-pub fn minta_suara(kunci: &str, model: &str, suara: &str, teks: &str, batal: &AtomicBool) -> Result<Vec<u8>, Gagal> {
-    let badan = serde_json::json!({
+// Dikirim sama persis di setiap permintaan supaya tempo antar bagian dan antar bab tidak berubah-ubah.
+const GAYA: &str = "speaking at a steady, moderate pace";
+
+fn badan_suara(model: &str, suara: &str, teks: &str) -> serde_json::Value {
+    let mut isi = serde_json::json!({"type": "text", "text": teks});
+    // Hanya 3.8 yang punya kolom gaya; model lama bisa membacakan arahan yang ditaruh di teks.
+    if model.starts_with("gemini-3.8-") {
+        isi["annotations"] = serde_json::json!([{"type": "speech_metadata", "style": GAYA}]);
+    }
+    serde_json::json!({
         "model": model,
-        "input": [{"type": "user_input", "content": [{"type": "text", "text": teks}]}],
+        "input": [{"type": "user_input", "content": [isi]}],
         "response_format": {"type": "audio"},
         "generation_config": {"speech_config": [{"voice": suara}]},
-    });
+    })
+}
+
+/// Satu permintaan suara -> PCM 16-bit mono 24 kHz. Berjalan di utas lain supaya Batal tidak menunggu jawaban.
+pub fn minta_suara(kunci: &str, model: &str, suara: &str, teks: &str, batal: &AtomicBool) -> Result<Vec<u8>, Gagal> {
+    let badan = badan_suara(model, suara, teks);
     let kunci = kunci.to_string();
     let (kirim, terima) = mpsc::channel();
     std::thread::spawn(move || {
@@ -432,5 +444,17 @@ mod uji {
     fn pcm_jadi_mp3() {
         let mp3 = jadi_mp3(&vec![0u8; 48000]).unwrap();
         assert!(mp3.len() > 1000 && mp3[0] == 0xff);
+    }
+}
+
+#[cfg(test)]
+mod tests_gaya {
+    #[test]
+    fn gaya_hanya_untuk_model_38() {
+        for m in super::MODEL {
+            let isi = &super::badan_suara(m, "Charon", "Halo")["input"][0]["content"][0];
+            assert_eq!(isi["text"], "Halo");
+            assert_eq!(isi["annotations"][0]["style"] == super::GAYA, m.starts_with("gemini-3.8-"), "{m}");
+        }
     }
 }

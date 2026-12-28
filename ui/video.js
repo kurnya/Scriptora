@@ -60,6 +60,7 @@ $('#buatbatch').onclick = () => {
 };
 
 function bukaTab(t) {
+  if (t === 'tabcerita') tampilCerita();
   hentikanVideo();
   // proyek lain: buang sisa tampilan proyek sebelumnya
   if (untukProyek !== id) { untukProyek = id; atur = null; dipilih = null; halaman = 0; for (const s of ['#layar', '#sampulcontoh', '#sampul']) $(s).hidden = true; teksDi('#layarke', ''); }
@@ -221,7 +222,7 @@ async function muatDaftar() {
   try {
     const daftar = await invoke('daftar_video', {id: untuk});
     if (untuk !== id) return;
-    semuaVideo = daftar; tampilDaftar();
+    semuaVideo = daftar; tampilDaftar(); tampilJenis();
   } catch (e) { $('#kartuvideo').replaceChildren(el('p', {textContent: String(e)})); }
 }
 
@@ -321,18 +322,19 @@ async function sampul(tegak) {
 }
 
 const WARNA = ['latar', 'tinta', 'redup'];
-const DESK = ['desk_intro', 'desk_catatan', 'desk_tagar', 'desk_tagar_tiktok', 'desk_link', 'desk_judul', 'desk_label_isi', 'desk_label_novel', 'desk_ajakan'];
+const DESK = ['desk_intro', 'desk_catatan', 'desk_tagar', 'desk_tagar_tiktok', 'desk_tagar_short', 'desk_link', 'desk_judul', 'desk_label_isi', 'desk_label_novel', 'desk_ajakan'];
 
 let urutanTeks = [];
-function tampilUrutan() {
-  const geser = (i, j) => { [urutanTeks[i], urutanTeks[j]] = [urutanTeks[j], urutanTeks[i]]; ubahUrutan(); };
-  $('#urutan').replaceChildren(...urutanTeks.map((m, i) => el('li', {},
+function daftarUrutan(ol, urut, ubah, kosong) {
+  const geser = (i, j) => { [urut[i], urut[j]] = [urut[j], urut[i]]; ubah(); };
+  $(ol).replaceChildren(...urut.map((m, i) => el('li', {},
     el('span', {textContent: `${i + 1}. ${m}`}),
     el('button', {textContent: '↑', title: 'Naikkan', ariaLabel: `Naikkan ${m}`, disabled: !i, onclick: () => geser(i, i - 1)}),
-    el('button', {textContent: '↓', title: 'Turunkan', ariaLabel: `Turunkan ${m}`, disabled: i === urutanTeks.length - 1, onclick: () => geser(i, i + 1)}),
-    el('button', {textContent: '✕', title: 'Keluarkan', ariaLabel: `Keluarkan ${m}`, onclick: () => { urutanTeks.splice(i, 1); ubahUrutan(); }}))));
-  if (!urutanTeks.length) $('#urutan').append(el('li', {}, el('span', {textContent: 'Otomatis: Flash terbaru, sampai 3 model.'})));
+    el('button', {textContent: '↓', title: 'Turunkan', ariaLabel: `Turunkan ${m}`, disabled: i === urut.length - 1, onclick: () => geser(i, i + 1)}),
+    el('button', {textContent: '✕', title: 'Keluarkan', ariaLabel: `Keluarkan ${m}`, onclick: () => { urut.splice(i, 1); ubah(); }}))));
+  if (!urut.length) $(ol).append(el('li', {}, el('span', {textContent: kosong})));
 }
+const tampilUrutan = () => daftarUrutan('#urutan', urutanTeks, ubahUrutan, 'Otomatis: Flash terbaru, sampai 3 model.');
 function ubahUrutan() { tampilUrutan(); teksDi('#pesandesk', 'Tekan Simpan pengaturan.'); }
 $('#desk_model').onchange = () => {
   const m = $('#desk_model').value;
@@ -394,7 +396,7 @@ async function muatAtur() {
 
 async function bukaAturDesk() {
   await muatAtur();
-  for (const s of ['#rincian', '#kartuvideo', '#kepaladaftar']) $(s).hidden = true;
+  for (const s of ['#rincian', '#kartuvideo', '#kepaladaftar', '#short']) $(s).hidden = true;
   $('#aturdesk').hidden = false; teksDi('#pesandesk', atur ? '' : 'Pengaturan tidak bisa dibaca.'); $('#isi').scrollTop = 0;
   if (atur) $('#muatmodel').click();
 }

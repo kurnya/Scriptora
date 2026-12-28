@@ -10,6 +10,8 @@ pub struct Setelan {
     pub desk_tagar: String,
     /// Kosong = lima tagar pertama dari `desk_tagar`.
     pub desk_tagar_tiktok: String,
+    /// Kosong = tagar video panjang. `#fyp` dan `#animasi` selalu ditambahkan.
+    pub desk_tagar_short: String,
     pub desk_link: String,
     pub desk_sertakan_link: bool,
     /// Kosong = Flash terbaru.
@@ -71,6 +73,43 @@ pub fn susun(ringkasan: &str, s: &Setelan) -> String {
     bagian.push(s.desk_tagar.trim());
     bagian.retain(|b| !b.is_empty());
     bagian.join("\n\n")
+}
+
+const TAGAR_JUDUL: &str = "#animation #youtubeshort #short";
+
+/// Baris pertama = judul YouTube: dipangkas di batas kata supaya bersama tagarnya muat 100 karakter.
+fn judul_bertagar(teks: &str) -> String {
+    let (judul, sisa) = teks.split_once('\n').map_or((teks, ""), |(j, s)| (j, s));
+    let maks = 100 - TAGAR_JUDUL.len() - 1;
+    let mut pendek = String::new();
+    for kata in judul.split_whitespace() {
+        if pendek.chars().count() + kata.chars().count() + usize::from(!pendek.is_empty()) > maks {
+            break;
+        }
+        if !pendek.is_empty() {
+            pendek.push(' ');
+        }
+        pendek.push_str(kata);
+    }
+    let pendek = pendek.trim_end_matches([' ', '|', '-', ':', ',']);
+    format!("{pendek} {TAGAR_JUDUL}\n{sisa}")
+}
+
+/// YouTube: tagar hanya di judul, deskripsinya cerita saja. TikTok: tagar di akhir, maksimal 5.
+pub fn tambah_tagar(caption: &mut serde_json::Value, s: &Setelan) {
+    const WAJIB: [&str; 2] = ["#fyp", "#animasi"];
+    let youtube = judul_bertagar(caption["youtube"].as_str().unwrap_or_default()).trim_end().to_string();
+    caption["youtube"] = youtube.into();
+
+    let sumber = [&s.desk_tagar_short, &s.desk_tagar_tiktok, &s.desk_tagar].into_iter().find(|t| !t.trim().is_empty());
+    let mut tagar: Vec<&str> = sumber.map_or("", |t| t.as_str())
+        .split_whitespace()
+        .filter(|t| t.starts_with('#') && !WAJIB.into_iter().chain(["#shorts"]).any(|w| t.eq_ignore_ascii_case(w)))
+        .take(5 - WAJIB.len())
+        .collect();
+    tagar.extend(WAJIB);
+    let tiktok = format!("{}\n\n{}", caption["tiktok"].as_str().unwrap_or_default(), tagar.join(" "));
+    caption["tiktok"] = tiktok.into();
 }
 
 /// Model teks yang punya kuota gratis, untuk dipilih sendiri.
@@ -145,12 +184,36 @@ pub fn ringkas(sesi: &mut Sesi, prompt: &str) -> Result<String, String> {
         dipakai = model.to_string();
         Ok(teks.trim().as_bytes().to_vec())
     })?;
-    (sesi.log)(format!("Ringkasan dibuat dengan {dipakai}."));
+    (sesi.log)(format!("Teks dibuat dengan {dipakai}."));
     String::from_utf8(hasil).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod uji {
+    #[test]
+    fn judul_youtube_muat_100() {
+        let hasil = super::judul_bertagar(&format!("{} | ujung\nisi", "kata ".repeat(30)));
+        let (judul, sisa) = hasil.split_once('\n').unwrap();
+        assert!(judul.chars().count() <= 100 && judul.ends_with("kata #animation #youtubeshort #short"), "{judul}");
+        assert_eq!(sisa, "isi");
+    }
+
+    #[test]
+    fn tagar_short() {
+        let mut s = super::Setelan { desk_tagar: "#a #b #c #d #FYP".into(), ..Default::default() };
+        let buat = |s: &super::Setelan| {
+            let mut c = serde_json::json!({"youtube": "Y\n\ncerita", "tiktok": "T"});
+            super::tambah_tagar(&mut c, s);
+            c
+        };
+        assert_eq!(buat(&s)["youtube"], "Y #animation #youtubeshort #short\n\ncerita");
+        assert_eq!(buat(&s)["tiktok"], "T\n\n#a #b #c #fyp #animasi");
+        s.desk_tagar_tiktok = "#t".into();
+        assert_eq!(buat(&s)["tiktok"], "T\n\n#t #fyp #animasi");
+        s.desk_tagar_short = "#x".into();
+        assert_eq!(buat(&s)["tiktok"], "T\n\n#x #fyp #animasi");
+    }
+
     use super::*;
 
     #[test]

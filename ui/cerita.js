@@ -1,0 +1,174 @@
+// Tab Cerita: naskah per bab dan desain karakter.
+let naskahUntuk = '';
+const cerita = {sibuk: ''};
+
+// teks tetap: sama di setiap bab supaya gambar dan animasinya konsisten
+const GAMBAR = {
+  tokoh: (nama, ciri) => `Character sheet for a 2D animation: the HEAD ONLY of an original cartoon character named ${nama}. `
+    + `Features: ${ciri}. Flat colors, thick dark outline, big round head, cream skin, cute simple face, no neck, no body, no text. `
+    + `Four views of the same head in a 2x2 grid, all facing front, in this order: top left neutral, top right happy, `
+    + `bottom left surprised, bottom right sad. Plain pure white background.`,
+  latar: (nama, ciri) => `Background for a vertical 9:16 2D animation: ${nama}. ${ciri}. Flat colors, thick dark outline, `
+    + `simple shapes, soft limited palette, no characters, no text. Keep the lower third as an open floor for characters to stand on.`,
+};
+
+const ATURAN = `ATURAN GAYA (wajib sama di setiap bab):
+- Video potrait 1080x1920, buat dengan tipe Motion.
+- Tokoh dan latar digambar dengan code (canvas), bergaya kartun datar yang hangat. Badan semua tokoh identik: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis.
+- Tiap tokoh dibedakan oleh bentuk dan warna rambut serta warna syalnya, sesuai cirinya. Sekali dirancang, desainnya tidak diubah lagi di bab berikutnya.
+- Gerak harus luwes: tangan dan kaki melengkung, ada napas halus, kedip, ancang-ancang sebelum bergerak, dan berhenti dengan lembut. Pergantian adegan halus.
+- Latar datar dan sederhana, lantai rata di bawah, dengan cahaya lembut dan gerak kecil (lampu berkelip, bulan berpendar). Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
+- Selalu ada pembuka sekitar 4 detik (judul novel dan judul bab di atas latar, belum ada narasi) dan penutup sesudah cerita: pertanyaan narator di adegan terakhir ditampilkan sebagai tulisan selama dibacakan, lalu sekitar 3 detik tulisan "Bersambung" dan ajakan mengikuti bab berikutnya. Jangan berakhir mendadak.
+- Jangan membuat suara sendiri. Berkas suara terlampir (bagian-1, bagian-2, dst. diputar berurutan) dipakai untuk mencocokkan waktu tiap adegan, dihitung setelah pembuka. Video diekspor tanpa suara; suaranya saya gabungkan sendiri di editor video.
+- Mulut bergerak hanya pada tokoh yang tertulis sedang berbicara; saat Narator bicara, mulut tokoh diam.
+- Kalau di percakapan ini sudah ada animasi bab sebelumnya, pakai ulang code karakter, gerakan, dan latarnya.`;
+
+// tag suara hanya untuk TTS, tidak ikut jadi teks di layar atau hitungan kata
+const tanpaTag = (s) => s.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+const NARATOR = 'Charon';
+// tanpa ini narasinya terlalu lambat untuk video pendek
+const TEMPO = 'fast-paced, brisk delivery, short pauses';
+
+// blok = satu giliran bicara; bagian = blok yang muat sekali Run (AI Studio hanya menerima dua suara)
+function susunSuara(adegan, gayaNarator) {
+  const blok = [];
+  for (const a of adegan) {
+    const siapa = (a.pembicara || '').trim(), akhir = blok.at(-1);
+    if (akhir?.siapa.toLowerCase() === siapa.toLowerCase()) akhir.teks += `\n\n${a.narasi.trim()}`;
+    else blok.push({siapa, teks: a.narasi.trim(), gaya: `${siapa ? a.gaya || 'natural, in character' : gayaNarator}, ${TEMPO}`});
+  }
+  const bagian = [];
+  for (const b of blok) {
+    const akhir = bagian.at(-1);
+    if (akhir && new Set([...akhir, b].map((x) => x.siapa.toLowerCase())).size <= 2) akhir.push(b);
+    else bagian.push([b]);
+  }
+  return bagian;
+}
+
+function tampilSuara(h) {
+  const suara = (siapa) => {
+    if (!siapa) return `Narator (${NARATOR})`;
+    const t = h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase());
+    return `${siapa} (${t?.suara || 'suara belum dipilih'})`;
+  };
+  const salin = (label, teks) => el('button', {textContent: label, onclick: async (e) => {
+    try { await navigator.clipboard.writeText(teks); e.target.textContent = 'Disalin'; setTimeout(() => { e.target.textContent = label; }, 1200); } catch (x) { $('#pesancerita').textContent = String(x); }
+  }});
+  $('#bagiansuara').replaceChildren(...susunSuara(h.adegan, h.gaya || 'calm, engaging storyteller').map((bagian, i) => el('div', {className: 'bagian'},
+    el('h3', {textContent: `Bagian ${i + 1}: ${[...new Set(bagian.map((b) => b.siapa))].map(suara).join(' + ')}`}),
+    ...bagian.map((b, k) => el('div', {className: 'giliran'},
+      el('b', {textContent: `Blok ${k + 1} · ${suara(b.siapa)}`}),
+      el('p', {textContent: b.teks}),
+      el('small', {textContent: `Style: ${b.gaya}`}),
+      el('p', {className: 'tombol'}, salin('Salin teks', b.teks), salin('Salin gaya', b.gaya)))))));
+}
+
+function promptAnimasi(judul, h) {
+  const daftar = (aset) => aset.map((a) => `- ${a.nama}: ${a.ciri}${a.gambar ? ` [acuan terlampir: ${a.berkas}]` : ''}`).join('\n');
+  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${ATURAN}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}`;
+}
+
+// pilihan model khusus cerita, disimpan per proyek
+let modelCerita = [], daftarDimuat = false;
+const kunciModel = () => `model_cerita:${id}`;
+function tampilModelCerita() {
+  daftarUrutan('#urutancerita', modelCerita, () => { simpan(kunciModel(), JSON.stringify(modelCerita)); tampilModelCerita(); },
+    'Ikut pengaturan deskripsi (kalau kosong: Flash terbaru).');
+}
+$('#modelcerita').onchange = () => {
+  const m = $('#modelcerita').value;
+  $('#modelcerita').value = '';
+  if (m && !modelCerita.includes(m)) { modelCerita.push(m); simpan(kunciModel(), JSON.stringify(modelCerita)); tampilModelCerita(); }
+};
+$('#muatmodelcerita').onclick = async () => {
+  daftarDimuat = true;
+  $('#ketmodelcerita').textContent = 'Memuat daftar dari Google…';
+  try {
+    const m = await invoke('model_teks');
+    $('#modelcerita').replaceChildren(el('option', {value: '', textContent: '+ Tambah model…'}), ...m.map((x) => el('option', {value: x, textContent: x})));
+    $('#ketmodelcerita').textContent = m.length ? `${m.length} model gratis dari Google.` : 'Tidak ada model (cek API key).';
+  } catch (e) { daftarDimuat = false; $('#ketmodelcerita').textContent = String(e); }
+};
+
+async function tampilCerita() {
+  if ($('#cerita').hidden) return;
+  try { modelCerita = JSON.parse(ingat(kunciModel())) || []; } catch { modelCerita = []; }
+  tampilModelCerita();
+  if (!daftarDimuat) $('#muatmodelcerita').click();
+  const untuk = id, stem = aktif, kunci = `${untuk}/${stem}`;
+  $('#buatcerita').disabled = !stem || Boolean(cerita.sibuk);
+  naskahUntuk = kunci;
+  $('#hasilcerita').hidden = true;
+  if (!stem) { $('#pesancerita').textContent = 'Klik satu bab di daftar kiri.'; return; }
+  const judul = bar.get(stem)?.judul || stem;
+  if (cerita.sibuk === kunci) { $('#pesancerita').textContent = `Menulis cerita ${judul}… bisa beberapa menit. Anda boleh pindah tab.`; return; }
+  try {
+    const h = await invoke('info_cerita', {id: untuk, stem});
+    if (naskahUntuk !== kunci) return;
+    $('#pesancerita').textContent = judul;
+    $('#buatcerita').textContent = h.adegan ? 'Buat ulang cerita' : 'Buat cerita';
+    if (h.adegan) isiCerita(untuk, h, judul);
+  } catch (e) { $('#pesancerita').textContent = String(e); }
+}
+
+function isiCerita(untuk, h, judul) {
+  const narasi = h.adegan.map((a) => a.narasi.trim()).join(' ');
+  $('#katanarasi').textContent = `${tanpaTag(narasi).split(' ').filter(Boolean).length} kata`;
+  $('#adegan').value = h.adegan.map((a, i) => `${i + 1}. [${a.latar}] ${(a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join('; ') || 'tanpa tokoh'}\n${a.pembicara ? `${a.pembicara} berbicara` : 'Narator'}: ${tanpaTag(a.narasi)}`).join('\n\n');
+  $('#daftaradegan').replaceChildren(...h.adegan.map((a) => el('li', {},
+    el('p', {className: 'info'}, el('b', {textContent: a.pembicara || 'Narator'}), el('span', {textContent: a.latar})),
+    el('p', {textContent: tanpaTag(a.narasi)}),
+    el('small', {textContent: (a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join(' · ') || 'tanpa tokoh'}))));
+  tampilSuara(h);
+  $('#daftartokoh').replaceChildren(...h.tokoh.map((t) => barisAset(untuk, 'tokoh', t, () => tampilSuara(h))));
+  $('#daftarlatar').replaceChildren(...h.latar.map((t) => barisAset(untuk, 'latar', t)));
+  $('#salinanimasi').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(promptAnimasi(judul, h));
+      $('#pesananimasi').textContent = 'Disalin. Lampirkan berkas suara narasinya.';
+    } catch (e) { $('#pesananimasi').textContent = String(e); }
+  };
+  $('#pesananimasi').textContent = '';
+  $('#hasilcerita').hidden = false;
+}
+
+function barisAset(untuk, jenis, t, ubahSuara) {
+  const ciri = el('textarea', {rows: 2, value: t.ciri, ariaLabel: `Ciri ${t.nama}`});
+  const gambar = el('img', {alt: `Gambar ${t.nama}`, hidden: true});
+  const ket = el('small', {role: 'status'});
+  const suara = el('input', {value: t.suara || '', placeholder: 'Nama suara di AI Studio'});
+  const arg = {id: untuk, jenis, nama: t.nama};
+  const muat = async () => {
+    const url = urlBerkas(await invoke('gambar_aset', arg), 'image/png');
+    gambar.src = url; gambar.hidden = false; t.gambar = true;
+  };
+  const coba = async (kerja) => { try { await kerja(); } catch (e) { ket.textContent = String(e); } };
+  const simpanIsi = () => coba(async () => {
+    await invoke('simpan_aset', {...arg, ciri: ciri.value, suara: suara.value.trim()});
+    t.ciri = ciri.value; t.suara = suara.value.trim(); ket.textContent = 'Tersimpan.';
+    if (jenis === 'tokoh') ubahSuara();
+  });
+  ciri.onchange = suara.onchange = simpanIsi;
+  if (t.gambar) coba(muat);
+  return el('div', {className: 'tokoh'}, el('b', {textContent: t.nama}), ciri,
+    ...(jenis === 'tokoh' ? [el('label', {className: 'tegak'}, 'Suara', suara)] : []),
+    el('p', {className: 'tombol'},
+      el('button', {textContent: 'Salin prompt', onclick: () => coba(async () => { await navigator.clipboard.writeText(GAMBAR[jenis](t.nama, ciri.value)); ket.textContent = 'Prompt disalin.'; })}),
+      el('button', {textContent: 'Pilih gambar', onclick: () => coba(async () => { if (await invoke('pilih_gambar_aset', arg)) await muat(); })})),
+    ket, gambar);
+}
+
+$('#buatcerita').onclick = async () => {
+  const untuk = id, stem = aktif;
+  cerita.sibuk = `${untuk}/${stem}`;
+  tampilCerita();
+  let galat = '';
+  try { await invoke('buat_cerita', {id: untuk, stem, model: modelCerita}); } catch (e) { galat = String(e); catat(galat, 'deskripsi'); }
+  cerita.sibuk = '';
+  await tampilCerita();
+  if (galat && id === untuk && aktif === stem) $('#pesancerita').textContent = galat;
+};
+const salinTeks = async (s) => { try { await navigator.clipboard.writeText($(s).value); $('#pesancerita').textContent = 'Disalin.'; } catch (e) { $('#pesancerita').textContent = String(e); } };
+$('#salinadegan').onclick = () => salinTeks('#adegan');

@@ -725,15 +725,17 @@ def _ke_jeda(detik, pcm):
 
 
 def buat_video_mp3(daftar_bab, tujuan, ucapan, cek_batal, dibatalkan, progres, log, pengenal=None,
-                   pembuka=None, volume=None, gambar=(), detik_gambar=3, kunci_groq=(), paralel=True):
+                   pembuka=None, volume=None, gambar=(), detik_gambar=3, kunci_groq=(), paralel=True, cache_di=None):
     """daftar_bab: [(judul, [paragraf], mp3)]. ucapan(teks) = teks seperti yang dibacakan (setelah kamus)."""
     pengenal = pengenal or kenali
     fon, fon_judul, fon_kecil = _fon_video()
     ffmpeg = _ffmpeg()
     tujuan = Path(tujuan)
-    cache = tujuan.parent / "_cache"
+    cache_di = Path(cache_di or tujuan.parent)
+    cache = cache_di / "_cache"
     cache.mkdir(parents=True, exist_ok=True)
-    kerja = folder_kerja(tujuan.parent)
+    tujuan.parent.mkdir(parents=True, exist_ok=True)
+    kerja = folder_kerja(cache_di)
     part = kerja / (tujuan.name + ".part")
     try:
         # pengenalan lambat, jadi semua bab dikenali dulu dan hasilnya disimpan sampai video jadi

@@ -72,6 +72,7 @@ function baris(b) {
 
 async function pilih(b, tombol) {
   aktif = b.stem;
+  tampilCerita();
   document.querySelectorAll('.baris').forEach((x) => x.setAttribute('aria-current', x === tombol));
   hitung();
   try {

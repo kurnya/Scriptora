@@ -104,8 +104,147 @@ fn berisi(p: &Path) -> bool {
     p.metadata().is_ok_and(|m| m.len() > 0)
 }
 
+/// Folder satu video di dalam `video/`: `Volume 1/<nama video>`.
+pub fn folder_video(nama: &str) -> PathBuf {
+    let stem = nama.strip_suffix(".mp4").unwrap_or(nama);
+    let volume = stem.split(" - ").next().filter(|v| v.starts_with("Volume ")).unwrap_or("");
+    Path::new(volume).join(stem)
+}
+
+/// Pindahkan susunan lama (`audio/video`, semua berkas campur) ke `video/`, satu folder per video.
+/// Tidak pernah menimpa; kalau satu berkas gagal dipindah, semuanya dikembalikan.
+pub fn rapikan_video(dir: &Path) -> Result<(), String> {
+    static KUNCI: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _kunci = KUNCI.lock().unwrap_or_else(|e| e.into_inner());
+    let (lama, baru) = (dir.join("audio/video"), dir.join("video"));
+    if !lama.is_dir() {
+        return Ok(());
+    }
+    let baca = |p: PathBuf| -> Result<Vec<serde_json::Value>, String> {
+        match fs::read(&p) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{} rusak: {e}", p.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(format!("{} tidak terbaca: {e}", p.display())),
+        }
+    };
+    let catatan_lama = lama.join("daftar_video.json");
+    let ada_catatan = catatan_lama.is_file();
+    let (dari, mut catatan) = (baca(catatan_lama.clone())?, baca(baru.join("daftar_video.json"))?);
+
+    let mut pindah = Vec::new();
+    for e in fs::read_dir(&lama).map_err(|e| format!("Folder video tidak terbaca: {e}"))?.flatten() {
+        let nama = e.file_name().to_string_lossy().into_owned();
+        // sisa folder kerja dibiarkan; catatan digabung di bawah
+        if nama.starts_with("_kerja") || nama.starts_with("daftar_video.json") {
+            continue;
+        }
+        let gambar = nama.strip_suffix(" - thumbnail.jpg").or_else(|| nama.strip_suffix(" - thumbnail 16x9.jpg"));
+        let ke = if nama == "short" {
+            baru.join("Short")
+        } else if let Some(stem) = gambar.or_else(|| nama.strip_suffix(".mp4")) {
+            baru.join(folder_video(stem)).join(&nama)
+        } else {
+            baru.join(&nama)
+        };
+        if nama == "_cache" && ke.exists() {
+            continue;
+        }
+        pindah.push((e.path(), ke));
+    }
+
+    let mut sudah: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let hasil = (|| -> Result<(), String> {
+        for (asal, ke) in pindah {
+            if ke.exists() {
+                return Err(format!("sudah ada: {}", ke.display()));
+            }
+            fs::create_dir_all(ke.parent().unwrap()).and_then(|()| fs::rename(&asal, &ke)).map_err(|e| format!("{}: {e}", asal.display()))?;
+            sudah.push((asal, ke));
+        }
+        if !ada_catatan {
+            return Ok(());
+        }
+        for mut c in dari {
+            // dihitung dari namanya, jadi pemindahan yang sempat terputus tetap tersambung lagi
+            if let Some(nama) = c["file"].as_str().filter(|f| !f.contains('/')).map(String::from) {
+                let jalur = folder_video(&nama).join(&nama);
+                c["file"] = jalur.components().map(|k| k.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/").into();
+            }
+            if catatan.iter().any(|x| x["file"] == c["file"]) {
+                continue;
+            }
+            if catatan.iter().any(|x| x["no"] == c["no"]) {
+                c["no"] = (catatan.iter().filter_map(|x| x["no"].as_u64()).max().unwrap_or(0) + 1).into();
+            }
+            catatan.push(c);
+        }
+        fs::create_dir_all(&baru).map_err(|e| e.to_string())?;
+        let tmp = baru.join("daftar_video.json.tmp");
+        fs::write(&tmp, serde_json::to_vec(&catatan).map_err(|e| e.to_string())?)
+            .and_then(|()| fs::rename(&tmp, baru.join("daftar_video.json")))
+            .map_err(|e| format!("catatan video: {e}"))
+    })();
+    if let Err(e) = hasil {
+        for (asal, ke) in sudah.into_iter().rev() {
+            let _ = fs::rename(ke, asal);
+        }
+        return Err(format!("Folder video belum bisa dirapikan ({e}). Tutup pemutar video, lalu buka lagi Daftar video."));
+    }
+    let _ = fs::remove_file(catatan_lama);
+    let _ = fs::remove_dir(lama);
+    Ok(())
+}
+
+/// Jalur video short di dalam `video/Short/`: `Volume 1/<nama video>/<nama video>.mp4`.
+pub fn jalur_short(dir: &Path, stem: &str, file: &str) -> String {
+    let vol = daftar_bab(dir).into_iter().find(|b| b.stem == stem).map(|b| b.vol).unwrap_or_default();
+    let vol = vol.split(':').next().unwrap_or("").trim();
+    let nama = file.strip_suffix(".mp4").unwrap_or(file);
+    let jalur = format!("{nama}/{file}");
+    if vol.starts_with("Volume ") { format!("{}/{jalur}", vol.replace(['/', '\\'], " ")) } else { jalur }
+}
+
+/// Short yang masih menumpuk di `video/Short/` dipindah ke folder masing-masing. Tidak pernah menimpa.
+pub fn rapikan_short(dir: &Path) -> Result<(), String> {
+    static KUNCI: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _kunci = KUNCI.lock().unwrap_or_else(|e| e.into_inner());
+    let folder = dir.join("video/Short");
+    let berkas = folder.join("short.json");
+    let Ok(isi) = fs::read(&berkas) else { return Ok(()) };
+    let mut daftar: Vec<serde_json::Value> = serde_json::from_slice(&isi).map_err(|e| format!("{} rusak: {e}", berkas.display()))?;
+    let (mut pindah, mut berubah) = (Vec::new(), false);
+    for c in &mut daftar {
+        let Some(file) = c["file"].as_str().filter(|f| !f.contains('/')).map(String::from) else { continue };
+        let jalur = jalur_short(dir, c["stem"].as_str().unwrap_or_default(), &file);
+        let (asal, ke) = (folder.join(&file), folder.join(&jalur));
+        if asal.is_file() && !ke.exists() {
+            if fs::create_dir_all(ke.parent().unwrap()).and_then(|()| fs::rename(&asal, &ke)).is_err() {
+                continue; // sedang dipakai: dicoba lagi lain kali
+            }
+            pindah.push((asal, ke));
+        } else if asal.exists() || !ke.is_file() {
+            continue;
+        }
+        c["file"] = jalur.into();
+        berubah = true;
+    }
+    if !berubah {
+        return Ok(());
+    }
+    let tmp = folder.join("short.json.tmp");
+    let tulis = serde_json::to_vec_pretty(&daftar).map_err(std::io::Error::from)
+        .and_then(|b| fs::write(&tmp, b))
+        .and_then(|()| fs::rename(&tmp, &berkas));
+    tulis.map_err(|e| {
+        for (asal, ke) in pindah {
+            let _ = fs::rename(ke, asal);
+        }
+        format!("Daftar short tidak bisa disimpan: {e}")
+    })
+}
+
 fn catatan_video(dir: &Path) -> Vec<CatatVideo> {
-    let v = dir.join("audio/video");
+    let v = dir.join("video");
     let isi: Vec<CatatVideo> = fs::read(v.join("daftar_video.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -247,6 +386,8 @@ pub fn daftar(akar: &Path) -> Vec<Ringkas> {
             aman(&id).ok()?; // folder sementara dan cadangan memakai titik, jadi terlewat
             let dir = e.path();
             let info: Info = serde_json::from_slice(&fs::read(dir.join("proyek.json")).ok()?).ok()?;
+            let _ = rapikan_video(&dir); // galatnya ditampilkan di Daftar video
+            let _ = rapikan_short(&dir);
             let audio = fs::read_dir(dir.join("audio/mp3"))
                 .into_iter()
                 .flatten()
@@ -397,6 +538,7 @@ pub fn salin_lama(sumber: &Path, akar: &Path, ganti: bool, mut maju: impl FnMut(
         fs::rename(&tujuan, akar.join(format!("{id}.lama-{detik}"))).map_err(galat("Gagal menyimpan cadangan", &tujuan))?;
     }
     fs::rename(&sementara, &tujuan).map_err(galat("Gagal menyelesaikan", &tujuan))?;
+    rapikan_video(&tujuan)?;
     Ok(id)
 }
 
@@ -445,12 +587,48 @@ mod uji {
     #[test]
     fn nomor_video_rapat_setelah_dihapus() {
         let t = tempfile::tempdir().unwrap();
-        let v = t.path().join("audio/video");
+        let v = t.path().join("video");
         tulis(v.join("b.mp4"), "x");
         tulis(v.join("c.mp4"), "x");
         tulis(v.join("daftar_video.json"), r#"[{"no":3,"file":"c.mp4","bab":["ch003"]},{"no":1,"file":"a.mp4","bab":["ch001"]},{"no":2,"file":"b.mp4","bab":["ch002"]}]"#);
         let n: Vec<_> = catatan_video(t.path()).into_iter().map(|c| (c.no, c.file)).collect();
         assert_eq!(n, [(1, "b.mp4".to_string()), (2, "c.mp4".to_string())]);
+    }
+
+    #[test]
+    fn video_dirapikan_per_folder() {
+        let t = tempfile::tempdir().unwrap();
+        let (d, lama) = (t.path(), t.path().join("audio/video"));
+        let nama = "Volume 1 - Chapter 1-3";
+        for f in [format!("{nama}.mp4"), format!("{nama} - thumbnail.jpg"), "short/001 a.mp4".into(), "_cache/x.json".into()] {
+            tulis(lama.join(f), "x");
+        }
+        tulis(lama.join("daftar_video.json"), &format!(r#"[{{"no":4,"file":"{nama}.mp4","bab":["ch001"],"desk":"d"}}]"#));
+        // tujuan sudah terisi: tidak ditimpa dan tidak ada yang berpindah
+        let bentrok = d.join("video/Volume 1").join(nama).join(format!("{nama} - thumbnail.jpg"));
+        tulis(bentrok.clone(), "baru");
+        assert!(rapikan_video(d).is_err());
+        assert!(lama.join(format!("{nama}.mp4")).is_file() && lama.join("short/001 a.mp4").is_file());
+        assert_eq!(fs::read_to_string(&bentrok).unwrap(), "baru");
+        fs::remove_file(&bentrok).unwrap();
+
+        rapikan_video(d).unwrap();
+        let v = d.join("video/Volume 1").join(nama);
+        assert!(v.join(format!("{nama}.mp4")).is_file() && v.join(format!("{nama} - thumbnail.jpg")).is_file());
+        assert!(d.join("video/Short/001 a.mp4").is_file() && d.join("video/_cache/x.json").is_file() && !lama.exists());
+        let c = catatan_video(d);
+        assert_eq!((c.len(), c[0].file.as_str()), (1, format!("Volume 1/{nama}/{nama}.mp4").as_str()));
+        assert!(fs::read_to_string(d.join("video/daftar_video.json")).unwrap().contains(r#""desk":"d""#));
+        rapikan_video(d).unwrap();
+
+        // short: satu folder per video; dipanggil ulang tidak mengubah apa pun
+        tulis(d.join("video/Short/short.json"), r#"[{"no":1,"stem":"ch001","file":"001 a.mp4","judul":"x"}]"#);
+        tulis(d.join("video/Short/001 a.mp4"), "x");
+        for _ in 0..2 {
+            rapikan_short(d).unwrap();
+            assert!(d.join("video/Short/001 a/001 a.mp4").is_file() && !d.join("video/Short/001 a.mp4").exists());
+            assert!(fs::read_to_string(d.join("video/Short/short.json")).unwrap().contains("001 a/001 a.mp4"));
+        }
     }
 
     #[test]
