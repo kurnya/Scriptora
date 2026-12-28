@@ -567,7 +567,7 @@ fn aset_bab(folder: &Path, jenis: &str, dipakai: &[Tokoh]) -> Result<Vec<Value>,
         .map(|t| {
             let g = berkas_gambar(folder, jenis, &t.nama)?;
             let berkas = g.strip_prefix(folder).unwrap_or(&g).to_string_lossy().replace('\\', "/");
-            Ok(json!({ "nama": t.nama, "ciri": t.ciri, "suara": t.suara, "gambar": g.is_file(), "berkas": berkas }))
+            Ok(json!({ "nama": t.nama, "ciri": t.ciri, "suara": t.suara, "atribut": t.atribut, "gambar": g.is_file(), "berkas": berkas }))
         })
         .collect()
 }
@@ -611,12 +611,25 @@ pub fn buat_cerita(app: AppHandle, id: String, stem: String, model: Vec<String>)
 }
 
 #[tauri::command(async)]
-pub fn simpan_aset(app: AppHandle, id: String, jenis: String, nama: String, ciri: String, suara: String) -> Result<(), String> {
+pub fn simpan_aset(app: AppHandle, id: String, jenis: String, nama: String, ciri: String, suara: String, atribut: String) -> Result<(), String> {
     let berkas = aset(&dir(&app, &id)?, &jenis)?.0;
     let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
     let t = semua.iter_mut().find(|t| t.nama == nama).ok_or("Aset itu tidak ada.")?;
-    (t.ciri, t.suara) = (ciri, suara);
+    (t.ciri, t.suara, t.atribut) = (ciri, suara, atribut);
     simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+pub fn tambah_kamus(app: AppHandle, id: String, teks: String) -> Result<usize, String> {
+    let berkas = aset(&dir(&app, &id)?, "tokoh")?.0;
+    let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
+    let n = cerita::tambah_kamus(&mut semua, &teks);
+    if n == 0 {
+        return Err("Tidak ada baris berbentuk \"Nama | jenis: rincian\".".into());
+    }
+    fs::create_dir_all(berkas.parent().unwrap()).map_err(|e| e.to_string())?;
+    simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)?;
+    Ok(n)
 }
 
 #[tauri::command(async)]

@@ -13,6 +13,51 @@ pub struct Tokoh {
     pub ciri: String,
     /// Nama suara AI Studio untuk tokoh ini; diisi pengguna, bukan model.
     pub suara: String,
+    /// Kamus karakter: satu atribut per baris, "jenis: rincian" (rambut, syal, topi, jas, barang, ...).
+    #[serde(deserialize_with = "baris_atribut")]
+    pub atribut: String,
+}
+
+/// Model kadang mengirim daftar, bukan satu teks; keduanya diterima supaya naskahnya tidak gagal.
+fn baris_atribut<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) => s,
+        serde_json::Value::Array(a) => a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    })
+}
+
+/// Jenis yang belum ada ditambahkan; jenis yang sama hanya diganti kalau `timpa`.
+fn gabung_atribut(lama: &mut String, baru: &str, timpa: bool) {
+    let jenis = |b: &str| b.split(':').next().unwrap_or_default().trim().to_lowercase();
+    let mut baris: Vec<String> = lama.lines().map(str::trim).filter(|b| !b.is_empty()).map(String::from).collect();
+    for b in baru.split(['\n', ';']).map(|b| b.trim().trim_start_matches("- ")).filter(|b| !b.is_empty()) {
+        match baris.iter().position(|x| jenis(x) == jenis(b)) {
+            Some(i) if timpa => baris[i] = b.into(),
+            Some(_) => {}
+            None => baris.push(b.into()),
+        }
+    }
+    *lama = baris.join("\n");
+}
+
+/// Blok "KAMUS BARU" dari jawaban Claude: tiap baris "Nama | jenis: rincian". Baris lain diabaikan.
+pub fn tambah_kamus(lama: &mut Vec<Tokoh>, teks: &str) -> usize {
+    let mut n = 0;
+    for b in teks.lines() {
+        let b = b.replace(['*', '`'], "");
+        let Some((nama, atribut)) = b.trim().trim_start_matches("- ").split_once('|') else { continue };
+        let (nama, atribut) = (nama.trim(), atribut.trim().trim_end_matches('|').trim());
+        if nama.is_empty() || !atribut.split_once(':').is_some_and(|(j, r)| !j.trim().is_empty() && !r.trim().is_empty()) {
+            continue;
+        }
+        gabung(lama, &[Tokoh { nama: nama.into(), ..Default::default() }]);
+        if let Some(t) = lama.iter_mut().find(|t| t.nama.eq_ignore_ascii_case(nama)) {
+            gabung_atribut(&mut t.atribut, atribut, true);
+            n += 1;
+        }
+    }
+    n
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -47,7 +92,9 @@ pub struct Cerita {
 }
 
 pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -> String {
-    let dikenal = lama.iter().map(|t| t.nama.as_str()).collect::<Vec<_>>().join(", ");
+    let dikenal = lama.iter()
+        .map(|t| if t.atribut.trim().is_empty() { t.nama.clone() } else { format!("{} [{}]", t.nama, t.atribut.trim().replace('\n', "; ")) })
+        .collect::<Vec<_>>().join(", ");
     let tempat = tempat.iter().map(|t| format!("{} ({})", t.nama, t.ciri)).collect::<Vec<_>>().join("; ");
     format!("Adaptasi satu bab novel ini menjadi naskah video pendek dalam bahasa Indonesia, diceritakan oleh narator \
              dari sudut pandang orang ketiga, dengan kalimatmu sendiri: \
@@ -60,7 +107,10 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              Di daftar latar, tulis isi tempat itu (benda, warna, waktu siang atau malam). Untuk tiap tokoh yang tampak pilih ekspresi dari: {EKSPRESI}; \
              dan gerakan dari: {GERAKAN}.\n\
              Di daftar tokoh, tulis ciri kepala tiap tokoh (bentuk dan warna rambut, mata, topi, kacamata, kumis) sesuai teks. \
-             Pakai nama yang sama persis untuk tokoh yang sudah dikenal: {dikenal}\n\
+             Pakai nama yang sama persis untuk tokoh yang sudah dikenal (dalam kurung siku = kamus atributnya): {dikenal}\n\
+             Di \"atribut\" tiap tokoh tulis satu teks berisi rambut, pakaian, aksesori, dan barang yang dipakainya di bab ini, \
+             bentuknya \"jenis: rincian\" dipisah titik koma (contoh jenis: rambut, mata, syal, topi, jas, barang jam saku). \
+             Untuk tokoh yang sudah dikenal, tulis HANYA atribut baru yang belum ada di kamusnya; kalau tidak ada, kosongkan.\n\
              Narasi akan dibacakan Gemini TTS apa adanya: jangan tulis judul, nomor, atau petunjuk di dalamnya. \
              Kalau memang pas, sisipkan tag suara persis dalam kurung sudut: <short pause>, <breath>, <sigh>, \
              <gasp>, <chuckle>. Paling banyak satu tag per adegan. Di \"gaya\", tulis satu arahan singkat berbahasa Inggris \
@@ -73,7 +123,7 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              ucapannya saja, tanpa tanda kutip. Utamakan tokoh utama; tokoh lain hanya kalau ucapannya penting. \
              Untuk ucapan tokoh, isi \"gaya\" adegan itu dengan arahan singkat berbahasa Inggris.\n\
              Balas HANYA JSON tanpa format markdown, bentuknya: \
-             {{\"gaya\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
+             {{\"gaya\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\",\"atribut\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
              ### {judul}\n{teks}")
 }
 
@@ -99,9 +149,15 @@ pub fn baca(jawaban: &str) -> Result<Cerita, String> {
 /// Tokoh yang sudah ada tidak ditimpa (ciri hasil suntingan tetap); yang baru ditambahkan.
 pub fn gabung(lama: &mut Vec<Tokoh>, baru: &[Tokoh]) {
     for t in baru {
-        if !t.nama.trim().is_empty() && !lama.iter().any(|x| x.nama.eq_ignore_ascii_case(t.nama.trim())) {
-            lama.push(Tokoh { nama: t.nama.trim().into(), ciri: t.ciri.clone(), ..Default::default() });
+        let nama = t.nama.trim();
+        if nama.is_empty() {
+            continue;
         }
+        let i = lama.iter().position(|x| x.nama.eq_ignore_ascii_case(nama)).unwrap_or_else(|| {
+            lama.push(Tokoh { nama: nama.into(), ciri: t.ciri.clone(), ..Default::default() });
+            lama.len() - 1
+        });
+        gabung_atribut(&mut lama[i].atribut, &t.atribut, false);
     }
 }
 
@@ -146,9 +202,26 @@ mod uji {
     }
 
     #[test]
+    fn kamus_karakter() {
+        let mut k = Vec::new();
+        let c = baca("{\"tokoh\":[{\"nama\":\"Klein\",\"atribut\":\"syal: hijau; rambut: hitam\"}],\"adegan\":[{\"narasi\":\"a\"}]}").unwrap();
+        gabung(&mut k, &c.tokoh);
+        // cerita berikutnya hanya menambah, tidak mengubah desain lama
+        gabung(&mut k, &[Tokoh { nama: "klein".into(), atribut: "Syal: merah\njas: hitam".into(), ..Default::default() }]);
+        assert_eq!(k[0].atribut, "syal: hijau\nrambut: hitam\njas: hitam");
+        // tempelan dari Claude adalah desain yang benar-benar dibuat, jadi menimpa
+        let n = tambah_kamus(&mut k, "KAMUS BARU\n- **Klein** | syal: hijau #2f7f78\nMelissa | topi kerudung: abu #8a7a72\nbukan | baris");
+        assert_eq!((n, k.len()), (2, 2));
+        assert!(k[0].atribut.starts_with("syal: hijau #2f7f78\n") && k[1].atribut == "topi kerudung: abu #8a7a72");
+        assert!(susun_prompt("b", "t", &k, &[]).contains("Melissa [topi kerudung: abu #8a7a72]"));
+        let d: Tokoh = serde_json::from_str("{\"atribut\":[\"a: 1\",\"b: 2\"]}").unwrap();
+        assert_eq!(d.atribut, "a: 1\nb: 2");
+    }
+
+    #[test]
     fn baca_dan_gabung() {
         let c = baca("```json\n{\"tokoh\":[{\"nama\":\"Klein\",\"ciri\":\"baru\"},{\"nama\":\"Melissa\"}],\"adegan\":[{\"narasi\":\"Halo\",\"latar\":\"kamar\"}]}\n```").unwrap();
-        let mut lama = vec![Tokoh { nama: "klein".into(), ciri: "suntinganku".into(), suara: "Puck".into() }];
+        let mut lama = vec![Tokoh { nama: "klein".into(), ciri: "suntinganku".into(), suara: "Puck".into(), ..Default::default() }];
         gabung(&mut lama, &c.tokoh);
         assert_eq!((lama.len(), lama[0].ciri.as_str(), lama[1].nama.as_str()), (2, "suntinganku", "Melissa"));
         assert!(baca("maaf, tidak bisa").is_err() && baca("} {").is_err() && baca("{\"adegan\":[]}").is_err());

@@ -222,9 +222,13 @@
             <p class="tombol"><button id="salinadegan">Salin naskah adegan</button></p>
           </div>
           <div class="kotak">
-            <h2>Desain karakter</h2>
-            <p><small>Sesuaikan cirinya dan isi suaranya. Gambar tidak wajib: tokoh digambar oleh Claude dengan code. Pilih gambar hanya kalau ingin memberi acuan.</small></p>
+            <h2>Kamus karakter <small>dipakai ulang di bab lain</small></h2>
+            <p><small>Atribut ikut tersalin ke prompt animasi supaya warna dan modelnya sama. Sesuaikan cirinya dan isi suaranya. Gambar tidak wajib: tokoh digambar oleh Claude dengan code. Pilih gambar hanya kalau ingin memberi acuan.</small></p>
             <div id="daftartokoh"></div>
+            <label class="tegak">Tempel blok KAMUS BARU dari jawaban Claude
+              <textarea id="tempelkamus" rows="3" placeholder="Melissa | syal: kuning mustard #c9962f"></textarea></label>
+            <p class="tombol"><button id="masukkamus">Masukkan ke kamus</button></p>
+            <small id="pesankamus" role="status"></small>
           </div>
           <div class="kotak">
             <h2>Latar <small>dipakai ulang di bab lain</small></h2>
