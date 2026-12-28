@@ -27,37 +27,61 @@ fn baris_atribut<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Er
     })
 }
 
-/// Jenis yang belum ada ditambahkan; jenis yang sama hanya diganti kalau `timpa`.
-fn gabung_atribut(lama: &mut String, baru: &str, timpa: bool) {
+/// Jenis yang belum ada ditambahkan; jenis yang sudah ada dibiarkan.
+fn gabung_atribut(lama: &mut String, baru: &str) {
     let jenis = |b: &str| b.split(':').next().unwrap_or_default().trim().to_lowercase();
     let mut baris: Vec<String> = lama.lines().map(str::trim).filter(|b| !b.is_empty()).map(String::from).collect();
     for b in baru.split(['\n', ';']).map(|b| b.trim().trim_start_matches("- ")).filter(|b| !b.is_empty()) {
-        match baris.iter().position(|x| jenis(x) == jenis(b)) {
-            Some(i) if timpa => baris[i] = b.into(),
-            Some(_) => {}
-            None => baris.push(b.into()),
+        if !baris.iter().any(|x| jenis(x) == jenis(b)) {
+            baris.push(b.into());
         }
     }
     *lama = baris.join("\n");
 }
 
-/// Blok "KAMUS BARU" dari jawaban Claude: tiap baris "Nama | jenis: rincian". Baris lain diabaikan.
-pub fn tambah_kamus(lama: &mut Vec<Tokoh>, teks: &str) -> usize {
+/// Tempelan tidak menimpa: rincian lain untuk jenis yang sama disimpan sebagai "jenis 2", "jenis 3", ...
+fn tambah_atribut(lama: &mut String, baris: &str) -> bool {
+    let Some((jenis, rincian)) = baris.split_once(':') else { return false };
+    let (jenis, rincian) = (jenis.trim(), rincian.trim());
+    if jenis.is_empty() || rincian.is_empty() {
+        return false;
+    }
+    let dasar = |j: &str| j.trim().trim_end_matches(|c: char| c.is_ascii_digit()).trim().to_lowercase();
+    let sejenis: Vec<(String, String)> = lama.lines().filter_map(|b| b.split_once(':'))
+        .filter(|(j, _)| dasar(j) == dasar(jenis)).map(|(j, r)| (j.trim().to_lowercase(), r.trim().to_lowercase())).collect();
+    if sejenis.iter().any(|(_, r)| *r == rincian.to_lowercase()) {
+        return false;
+    }
+    let mut nama = jenis.to_string();
+    let mut i = 1;
+    while sejenis.iter().any(|(j, _)| *j == nama.to_lowercase()) {
+        i += 1;
+        nama = format!("{} {i}", dasar(jenis));
+    }
+    if !lama.is_empty() {
+        lama.push('\n');
+    }
+    lama.push_str(&format!("{nama}: {rincian}"));
+    true
+}
+
+/// Templat {"kamus":[{"nama":"","atribut":["jenis: rincian"]}]} dari jawaban Claude; teks di sekitarnya diabaikan.
+/// `None` kalau tidak ada JSON kamus yang terbaca.
+pub fn tambah_kamus(lama: &mut Vec<Tokoh>, teks: &str) -> Option<usize> {
+    let mulai = teks.find("\"kamus\"").and_then(|i| teks[..i].rfind('{'))?;
+    let v = serde_json::Deserializer::from_str(&teks[mulai..]).into_iter::<serde_json::Value>().next()?.ok()?;
     let mut n = 0;
-    for b in teks.lines() {
-        let b = b.replace(['*', '`'], "");
-        let Some((nama, atribut)) = b.trim().trim_start_matches("- ").split_once('|') else { continue };
-        let (nama, atribut) = (nama.trim(), atribut.trim().trim_end_matches('|').trim());
-        if nama.is_empty() || !atribut.split_once(':').is_some_and(|(j, r)| !j.trim().is_empty() && !r.trim().is_empty()) {
+    for baru in Vec::<Tokoh>::deserialize(&v["kamus"]).ok()? {
+        let nama = baru.nama.trim();
+        if nama.is_empty() || !baru.atribut.contains(':') {
             continue;
         }
         gabung(lama, &[Tokoh { nama: nama.into(), ..Default::default() }]);
         if let Some(t) = lama.iter_mut().find(|t| t.nama.eq_ignore_ascii_case(nama)) {
-            gabung_atribut(&mut t.atribut, atribut, true);
-            n += 1;
+            n += baru.atribut.lines().filter(|b| tambah_atribut(&mut t.atribut, b.trim())).count();
         }
     }
-    n
+    Some(n)
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -157,7 +181,7 @@ pub fn gabung(lama: &mut Vec<Tokoh>, baru: &[Tokoh]) {
             lama.push(Tokoh { nama: nama.into(), ciri: t.ciri.clone(), ..Default::default() });
             lama.len() - 1
         });
-        gabung_atribut(&mut lama[i].atribut, &t.atribut, false);
+        gabung_atribut(&mut lama[i].atribut, &t.atribut);
     }
 }
 
@@ -209,10 +233,14 @@ mod uji {
         // cerita berikutnya hanya menambah, tidak mengubah desain lama
         gabung(&mut k, &[Tokoh { nama: "klein".into(), atribut: "Syal: merah\njas: hitam".into(), ..Default::default() }]);
         assert_eq!(k[0].atribut, "syal: hijau\nrambut: hitam\njas: hitam");
-        // tempelan dari Claude adalah desain yang benar-benar dibuat, jadi menimpa
-        let n = tambah_kamus(&mut k, "KAMUS BARU\n- **Klein** | syal: hijau #2f7f78\nMelissa | topi kerudung: abu #8a7a72\nbukan | baris");
-        assert_eq!((n, k.len()), (2, 2));
-        assert!(k[0].atribut.starts_with("syal: hijau #2f7f78\n") && k[1].atribut == "topi kerudung: abu #8a7a72");
+        // tempelan dari Claude hanya menambah; yang lama tidak berubah
+        let t = "Selesai.\n```json\n{\"kamus\":[{\"nama\":\"klein\",\"atribut\":[\"syal: merah\",\"bukan\"]},{\"nama\":\"Melissa\",\"atribut\":\"topi kerudung: abu #8a7a72\"}]}\n```\nfn a() { }";
+        assert_eq!((tambah_kamus(&mut k, t), k.len()), (Some(2), 2));
+        assert_eq!(k[0].atribut, "syal: hijau\nrambut: hitam\njas: hitam\nsyal 2: merah");
+        assert_eq!(tambah_kamus(&mut k, t), Some(0));
+        assert_eq!(tambah_kamus(&mut k, "{\"kamus\":[{\"nama\":\"Klein\",\"atribut\":[\"Syal: biru\"]}]}"), Some(1));
+        assert!(k[0].atribut.ends_with("syal 3: biru") && k[1].atribut == "topi kerudung: abu #8a7a72");
+        assert_eq!(tambah_kamus(&mut k, "{\"kamus\": rusak"), None);
         assert!(susun_prompt("b", "t", &k, &[]).contains("Melissa [topi kerudung: abu #8a7a72]"));
         let d: Tokoh = serde_json::from_str("{\"atribut\":[\"a: 1\",\"b: 2\"]}").unwrap();
         assert_eq!(d.atribut, "a: 1\nb: 2");

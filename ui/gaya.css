@@ -263,3 +263,19 @@ button:not(:disabled):active{transform:translateY(1px)}
 #short .unggah label{flex-direction:row;min-height:40px;margin:0}
 #short label.tegak button{align-self:flex-start}
 #short .unggah input{width:18px}
+
+/* Cerita: naskah di kiri, kamus di kanan; turun ke bawah kalau jendelanya sempit */
+#cerita.panel{max-width:1140px}
+#hasilcerita:not([hidden]){display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px}
+#naskahcerita{flex:999 1 460px;min-width:0}
+#kamus{flex:1 1 320px;min-width:0;position:sticky;top:64px;max-height:calc(100vh - 240px);overflow:auto}
+#kamus>label textarea{width:100%}
+details.tokoh summary{cursor:pointer}
+#kamus>#daftartokoh>details.tokoh{display:block}
+details.tokoh>summary small{margin-left:8px;color:var(--muted)}
+dl.atribut{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:6px 12px;margin:12px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+dl.atribut dt{color:var(--muted);max-width:110px}
+dl.atribut dd{margin:0}
+.warna{display:inline-block;width:12px;height:12px;margin:0 4px 0 0;vertical-align:-1px;border-radius:3px;border:1px solid var(--line)}
+details.ubah>summary{color:var(--accent);margin-bottom:8px}
+details.ubah>*:not(summary){margin-top:8px}

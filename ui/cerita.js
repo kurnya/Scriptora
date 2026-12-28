@@ -20,14 +20,15 @@ const ATURAN = `ATURAN GAYA (wajib sama di setiap bab):
 - Gerak harus luwes: tangan dan kaki melengkung, ada napas halus, kedip, ancang-ancang sebelum bergerak, dan berhenti dengan lembut. Pergantian adegan halus.
 - Latar datar dan sederhana, lantai rata di bawah, dengan cahaya lembut dan gerak kecil (lampu berkelip, bulan berpendar). Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
 - Selalu ada pembuka sekitar 4 detik (judul novel dan judul bab di atas latar, belum ada narasi) dan penutup sesudah cerita: pertanyaan narator di adegan terakhir ditampilkan sebagai tulisan selama dibacakan, lalu sekitar 3 detik tulisan "Bersambung" dan ajakan mengikuti bab berikutnya. Jangan berakhir mendadak.
-- Jangan membuat suara sendiri. Pakai berkas suara terlampir (bagian-1, bagian-2, dst. diputar berurutan, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.
+- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (bagian-1, bagian-2, dst. diputar berurutan, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.
+- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.
 - Mulut bergerak hanya pada tokoh yang tertulis sedang berbicara; saat Narator bicara, mulut tokoh diam.
 - Kalau di percakapan ini sudah ada animasi bab sebelumnya, pakai ulang code karakter, gerakan, dan latarnya.
 - Tata letak rapi, tidak boleh ada yang tumpang tindih. Teks narasi hanya di area atas (y 100 sampai 500), rata tengah, paling banyak 4 baris; kalimat panjang dipecah dan tampil bergantian.
-- Gelembung pikiran, gelembung percakapan, tulisan efek, dan benda melayang berada di bawah area teks (mulai y 560), tidak menutupi teks, wajah tokoh, atau gelembung lain. Gelembung percakapan berekor ke arah mulut pembicaranya, isinya berjarak cukup dari tepi, dan hilang sebelum gelembung berikutnya muncul.
+- Isi setiap adegan (tokoh, benda, tulisan, dan efek) ditata rapi dengan jarak yang cukup dan tidak saling tumpang tindih.
 - Sebelum merender video penuh, periksa cuplikan gambar tiap adegan dan perbaiki yang tumpang tindih.
 - Atribut di bawah tiap tokoh adalah kamus karakter. Kalau adegan memakai atribut itu, gambar persis sesuai rinciannya (bentuk, ukuran, kode warna). Atribut yang tidak diperlukan adegan tidak perlu dipakai.
-- Kalau kamu merancang tokoh atau atribut yang belum ada di kamus (atau belum punya kode warna), akhiri jawaban dengan blok KAMUS BARU, satu baris per atribut: Nama | jenis: rincian bentuk dan kode warna. Pakai nama jenis yang sama dengan di kamus.`;
+- Kalau kamu merancang tokoh atau atribut yang belum ada di kamus (atau belum punya kode warna), akhiri jawaban dengan satu blok kode json persis berbentuk ini, hanya berisi yang baru (atribut lama tidak ditimpa, jadi varian lain diberi nama jenis lain, misalnya "topi pesta"), satu teks "jenis: rincian" per atribut, tanpa titik koma di rincian. Templatnya: {"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian bentuk dan kode warna"]}]}`;
 
 // tag suara hanya untuk TTS, tidak ikut jadi teks di layar atau hitungan kata
 const tanpaTag = (s) => s.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -106,8 +107,9 @@ async function tampilCerita() {
   if (!daftarDimuat) $('#muatmodelcerita').click();
   const untuk = id, stem = aktif, kunci = `${untuk}/${stem}`;
   $('#buatcerita').disabled = !stem || Boolean(cerita.sibuk);
+  // bab yang sama tetap tampil selagi dimuat ulang, kalau disembunyikan halaman melompat ke atas
+  if (naskahUntuk !== kunci || cerita.sibuk === kunci) $('#hasilcerita').hidden = true;
   naskahUntuk = kunci;
-  $('#hasilcerita').hidden = true;
   if (!stem) { $('#pesancerita').textContent = 'Klik satu bab di daftar kiri.'; return; }
   const judul = bar.get(stem)?.judul || stem;
   if (cerita.sibuk === kunci) { $('#pesancerita').textContent = `Menulis cerita ${judul}… bisa beberapa menit. Anda boleh pindah tab.`; return; }
@@ -153,22 +155,41 @@ function barisAset(untuk, jenis, t, ubahSuara) {
     gambar.src = url; gambar.hidden = false; t.gambar = true;
   };
   const coba = async (kerja) => { try { await kerja(); } catch (e) { ket.textContent = String(e); } };
+  const rincian = el('dl', {className: 'atribut'}), ringkas = el('small', {});
+  // isi kamus yang enak dibaca: jenis, rincian, dan contoh warnanya
+  const tampilIsi = () => {
+    const daftar = (t.atribut || '').split('\n').filter((b) => b.includes(':'));
+    ringkas.textContent = [t.suara, `${daftar.length} atribut`].filter(Boolean).join(' · ');
+    rincian.replaceChildren(...daftar.flatMap((b) => {
+      const i = b.indexOf(':');
+      const isi = b.slice(i + 1).trim().split(/(#[0-9a-f]{6})/i).map((p, n) => {
+        if (!(n % 2)) return p;
+        const warna = el('span', {className: 'warna', title: p});
+        warna.style.background = p;
+        return warna;
+      });
+      return [el('dt', {textContent: b.slice(0, i).trim()}), el('dd', {}, ...isi)];
+    }));
+  };
   const simpanIsi = () => coba(async () => {
     await invoke('simpan_aset', {...arg, ciri: ciri.value, suara: suara.value.trim(), atribut: atribut.value.trim()});
-    t.atribut = atribut.value.trim(); t.ciri = ciri.value; t.suara = suara.value.trim(); ket.textContent = 'Tersimpan.';
+    t.atribut = atribut.value.trim(); t.ciri = ciri.value; t.suara = suara.value.trim(); ket.textContent = 'Tersimpan.'; tampilIsi();
     if (jenis === 'tokoh') ubahSuara();
   });
   ciri.onchange = suara.onchange = atribut.onchange = simpanIsi;
   if (t.gambar) coba(muat);
-  return el('div', {className: 'tokoh'}, el('b', {textContent: t.nama}), ciri,
-    ...(jenis === 'tokoh' ? [el('label', {className: 'tegak'}, 'Atribut (satu per baris)', atribut), el('label', {className: 'tegak'}, 'Suara', suara)] : []),
-    el('p', {className: 'tombol'},
+  const tombol = el('p', {className: 'tombol'},
       el('button', {textContent: 'Salin prompt', onclick: () => coba(async () => { await navigator.clipboard.writeText(GAMBAR[jenis](t.nama, ciri.value)); ket.textContent = 'Prompt disalin.'; })}),
-      el('button', {textContent: 'Pilih gambar', onclick: () => coba(async () => { if (await invoke('pilih_gambar_aset', arg)) await muat(); })})),
-    ket, gambar);
+      el('button', {textContent: 'Pilih gambar', onclick: () => coba(async () => { if (await invoke('pilih_gambar_aset', arg)) await muat(); })}));
+  if (jenis !== 'tokoh') return el('div', {className: 'tokoh'}, el('b', {textContent: t.nama}), ciri, tombol, ket, gambar);
+  tampilIsi();
+  return el('details', {className: 'tokoh'}, el('summary', {}, el('b', {textContent: t.nama}), ringkas), rincian,
+    el('details', {className: 'ubah'}, el('summary', {textContent: 'Ubah'}),
+      el('label', {className: 'tegak'}, 'Ciri', ciri), el('label', {className: 'tegak'}, 'Atribut (satu per baris)', atribut),
+      el('label', {className: 'tegak'}, 'Suara', suara), tombol, ket, gambar));
 }
 
-$('#masukkamus').onclick = async () => {
+const masukKamus = async () => {
   try {
     const n = await invoke('tambah_kamus', {id, teks: $('#tempelkamus').value});
     $('#tempelkamus').value = '';
@@ -176,6 +197,7 @@ $('#masukkamus').onclick = async () => {
     $('#pesankamus').textContent = `${n} atribut masuk kamus.`;
   } catch (e) { $('#pesankamus').textContent = String(e); }
 };
+$('#masukkamus').onclick = masukKamus;
 
 $('#buatcerita').onclick = async () => {
   const untuk = id, stem = aktif;

@@ -210,6 +210,7 @@
           <p><small id="ketmodelcerita" role="status"></small></p>
         </div>
         <div id="hasilcerita" hidden>
+          <div id="naskahcerita">
           <div class="kotak">
             <h2>Suara <small id="katanarasi"></small></h2>
             <p><small>Tiap bagian = satu kali <b>Run</b> di AI Studio. Tambah blok sebanyak di daftar (pembicaranya bergantian sendiri), atur suara Speaker 1 dan 2 seperti judul bagian, lalu tempel teks dan gayanya. Unduh tiap hasil dan beri nama bagian-1, bagian-2, dan seterusnya.</small></p>
@@ -222,15 +223,6 @@
             <p class="tombol"><button id="salinadegan">Salin naskah adegan</button></p>
           </div>
           <div class="kotak">
-            <h2>Kamus karakter <small>dipakai ulang di bab lain</small></h2>
-            <p><small>Atribut ikut tersalin ke prompt animasi supaya warna dan modelnya sama. Sesuaikan cirinya dan isi suaranya. Gambar tidak wajib: tokoh digambar oleh Claude dengan code. Pilih gambar hanya kalau ingin memberi acuan.</small></p>
-            <div id="daftartokoh"></div>
-            <label class="tegak">Tempel blok KAMUS BARU dari jawaban Claude
-              <textarea id="tempelkamus" rows="3" placeholder="Melissa | syal: kuning mustard #c9962f"></textarea></label>
-            <p class="tombol"><button id="masukkamus">Masukkan ke kamus</button></p>
-            <small id="pesankamus" role="status"></small>
-          </div>
-          <div class="kotak">
             <h2>Latar <small>dipakai ulang di bab lain</small></h2>
             <div id="daftarlatar"></div>
           </div>
@@ -240,6 +232,15 @@
             <p class="tombol"><button class="utama" id="salinanimasi">Salin prompt animasi</button></p>
             <small id="pesananimasi" role="status"></small>
           </div>
+          </div>
+          <aside id="kamus" class="kotak" aria-label="Kamus karakter">
+            <h2>Kamus karakter <small>dipakai ulang di bab lain</small></h2>
+            <label class="tegak">Tempel JSON kamus dari jawaban Claude
+              <textarea id="tempelkamus" rows="3" placeholder='{"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian dan kode warna"]}]}'></textarea></label>
+            <p class="tombol"><button id="masukkamus">Masukkan ke kamus</button></p>
+            <small id="pesankamus" role="status"></small>
+            <div id="daftartokoh"></div>
+          </aside>
         </div>
       </section>
       <section id="atur" class="panel" hidden>

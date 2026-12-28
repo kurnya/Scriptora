@@ -623,10 +623,9 @@ pub fn simpan_aset(app: AppHandle, id: String, jenis: String, nama: String, ciri
 pub fn tambah_kamus(app: AppHandle, id: String, teks: String) -> Result<usize, String> {
     let berkas = aset(&dir(&app, &id)?, "tokoh")?.0;
     let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
-    let n = cerita::tambah_kamus(&mut semua, &teks);
-    if n == 0 {
-        return Err("Tidak ada baris berbentuk \"Nama | jenis: rincian\".".into());
-    }
+    let Some(n) = cerita::tambah_kamus(&mut semua, &teks) else {
+        return Err("Tidak ada JSON kamus yang bisa dibaca. Salin blok JSON {\"kamus\": ...} dari jawaban Claude.".into());
+    };
     fs::create_dir_all(berkas.parent().unwrap()).map_err(|e| e.to_string())?;
     simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)?;
     Ok(n)
