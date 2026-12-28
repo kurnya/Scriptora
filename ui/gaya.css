@@ -279,3 +279,9 @@ dl.atribut dd{margin:0}
 .warna{display:inline-block;width:12px;height:12px;margin:0 4px 0 0;vertical-align:-1px;border-radius:3px;border:1px solid var(--line)}
 details.ubah>summary{color:var(--accent);margin-bottom:8px}
 details.ubah>*:not(summary){margin-top:8px}
+#detailstudio{max-height:80vh;overflow:auto}
+#detailstudio .pembicara{display:flex;flex-direction:column;gap:6px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+#detailstudio label{display:flex;flex-direction:column;gap:6px}
+#detailstudio input{font:inherit;border:0;background:var(--field);border-radius:10px;padding:8px 12px;min-height:40px;width:100%}
+#detailstudio small{color:var(--muted)}
+#detailstudio form{display:flex;gap:10px}

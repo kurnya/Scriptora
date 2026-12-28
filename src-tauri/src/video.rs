@@ -365,6 +365,12 @@ pub fn buka_unggah(app: AppHandle, tiktok: bool) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| format!("Browser tidak bisa dibuka: {e}"))
 }
 
+/// Halaman Audio AI Studio; "#scriptora" menyuruh ekstensi Chrome langsung mengisi dari salinan.
+#[tauri::command(async)]
+pub fn buka_studio(app: AppHandle) -> Result<(), String> {
+    app.opener().open_url("https://aistudio.google.com/generate-speech#scriptora", None::<&str>).map_err(|e| format!("Browser tidak bisa dibuka: {e}"))
+}
+
 /// Jalur berkas video untuk pemutar; hanya berkas itu yang dibuka untuk tampilan.
 #[tauri::command(async)]
 pub fn putar_video(app: AppHandle, id: String, no: u64) -> Result<String, String> {

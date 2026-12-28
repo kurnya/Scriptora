@@ -55,16 +55,50 @@ function susunSuara(adegan, gayaNarator) {
 }
 
 function tampilSuara(h) {
-  const suara = (siapa) => {
-    if (!siapa) return `Narator (${NARATOR})`;
-    const t = h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase());
-    return `${siapa} (${t?.suara || 'suara belum dipilih'})`;
-  };
+  const namaSuara = (siapa) => (siapa ? h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase())?.suara || '' : NARATOR);
+  const suara = (siapa) => `${siapa || 'Narator'} (${namaSuara(siapa) || 'suara bawaan'})`;
   const salin = (label, teks) => el('button', {textContent: label, onclick: async (e) => {
     try { await navigator.clipboard.writeText(teks); e.target.textContent = 'Disalin'; setTimeout(() => { e.target.textContent = label; }, 1200); } catch (x) { $('#pesancerita').textContent = String(x); }
   }});
-  $('#bagiansuara').replaceChildren(...susunSuara(h.adegan, h.gaya || 'calm, engaging storyteller').map((bagian, i) => el('div', {className: 'bagian'},
+  // salinan ini dibaca ekstensi Chrome di folder "ekstensi"; suara kosong = biarkan bawaan AI Studio
+  const bukaStudio = async (bagian) => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify({scriptora: 1, blok: bagian.map((b) => ({suara: namaSuara(b.siapa), gaya: b.gaya, teks: b.teks}))}));
+      await invoke('buka_studio');
+      $('#pesanstudio').textContent = 'AI Studio dibuka. Kalau belum terisi sendiri, tekan "Isi dari Scriptora" di sana.';
+    } catch (e) { $('#pesanstudio').textContent = String(e); }
+  };
+  const detail = (bagian, i) => {
+    const untuk = id;
+    const pembicara = [...new Set(bagian.map((b) => b.siapa))];
+    $('#juduldetail').textContent = `Bagian ${i + 1}`;
+    $('#isidetail').replaceChildren(...pembicara.map((siapa, n) => {
+      const t = h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase());
+      const isian = el('input', {value: namaSuara(siapa), placeholder: 'kosong = suara bawaan', disabled: !t});
+      isian.setAttribute('list', 'daftarsuara');
+      isian.onchange = async () => {
+        try {
+          const suaraBaru = isian.value.trim();
+          t.suara = suaraBaru; // lebih dulu, supaya tombol AI Studio yang langsung ditekan sudah membawanya
+          await invoke('simpan_aset', {id: untuk, jenis: 'tokoh', nama: t.nama, ciri: t.ciri, suara: suaraBaru, atribut: t.atribut || ''});
+          await tampilCerita();
+          $('#pesandetail').textContent = `Suara ${t.nama} tersimpan.`;
+        } catch (e) { $('#pesandetail').textContent = String(e); }
+      };
+      return el('div', {className: 'pembicara'},
+        el('label', {className: 'tegak'}, `Speaker ${n + 1}: ${siapa || 'Narator'}`, isian),
+        ...bagian.map((b, k) => (b.siapa === siapa ? el('small', {textContent: `Blok ${k + 1} · ${b.gaya}`}) : '')));
+    }));
+    $('#pesandetail').textContent = '';
+    $('#studiodetail').onclick = () => { $('#detailstudio').close(); bukaStudio(tampil[i]); };
+    $('#detailstudio').showModal();
+  };
+  const tampil = susunSuara(h.adegan, h.gaya || 'calm, engaging storyteller');
+  $('#bagiansuara').replaceChildren(...tampil.map((bagian, i) => el('div', {className: 'bagian'},
     el('h3', {textContent: `Bagian ${i + 1}: ${[...new Set(bagian.map((b) => b.siapa))].map(suara).join(' + ')}`}),
+    el('p', {className: 'tombol'},
+      el('button', {className: 'utama studio', textContent: 'AI Studio', onclick: () => bukaStudio(bagian)}),
+      el('button', {className: 'detail', textContent: 'Detail', onclick: () => detail(bagian, i)})),
     ...bagian.map((b, k) => el('div', {className: 'giliran'},
       el('b', {textContent: `Blok ${k + 1} · ${suara(b.siapa)}`}),
       el('p', {textContent: b.teks}),

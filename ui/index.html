@@ -214,6 +214,8 @@
           <div class="kotak">
             <h2>Suara <small id="katanarasi"></small></h2>
             <p><small>Tiap bagian = satu kali <b>Run</b> di AI Studio. Tambah blok sebanyak di daftar (pembicaranya bergantian sendiri), atur suara Speaker 1 dan 2 seperti judul bagian, lalu tempel teks dan gayanya. Unduh tiap hasil dan beri nama bagian-1, bagian-2, dan seterusnya.</small></p>
+            <p><small>Tombol <b>AI Studio</b> membawa satu bagian ke AI Studio (perlu ekstensi Chrome Scriptora). Tombol Run tetap Anda yang tekan.</small></p>
+            <p><small id="pesanstudio" role="status"></small></p>
             <div id="bagiansuara"></div>
           </div>
           <div class="kotak">
@@ -280,6 +282,13 @@
     </div>
   </main>
 </div>
+<dialog id="detailstudio" aria-labelledby="juduldetail">
+  <h2 id="juduldetail">Bagian</h2>
+  <div id="isidetail"></div>
+  <datalist id="daftarsuara"><option value="Zephyr"><option value="Puck"><option value="Charon"><option value="Kore"><option value="Fenrir"><option value="Leda"><option value="Orus"><option value="Aoede"><option value="Callirrhoe"><option value="Autonoe"><option value="Enceladus"><option value="Iapetus"><option value="Umbriel"><option value="Algieba"><option value="Despina"><option value="Erinome"><option value="Algenib"><option value="Rasalgethi"><option value="Laomedeia"><option value="Achernar"><option value="Alnilam"><option value="Schedar"><option value="Gacrux"><option value="Pulcherrima"><option value="Achird"><option value="Zubenelgenubi"><option value="Vindemiatrix"><option value="Sadachbia"><option value="Sadaltager"><option value="Sulafat"></datalist>
+  <small id="pesandetail" role="status"></small>
+  <form method="dialog" class="tombol"><button>Tutup</button><button type="button" class="utama" id="studiodetail">AI Studio</button></form>
+</dialog>
 <dialog id="yakin" aria-labelledby="judulyakin">
   <h2 id="judulyakin"></h2>
   <p id="isiyakin"></p>

@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Scriptora untuk AI Studio",
+  "version": "1.0",
+  "description": "Mengisi blok, suara, dan style AI Studio dari bagian yang disalin di Scriptora. Tombol Run tetap ditekan sendiri.",
+  "permissions": ["clipboardRead"],
+  "content_scripts": [{ "matches": ["https://aistudio.google.com/*"], "js": ["isi.js"], "run_at": "document_start" }]
+}

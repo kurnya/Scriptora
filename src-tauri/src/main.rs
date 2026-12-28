@@ -94,7 +94,7 @@ fn main() {
             suara::info_suara, suara::simpan_suara, suara::simpan_kamus, suara::tambah_kunci, suara::ubah_kunci,
             suara::buat_mp3, suara::batal_mp3, suara::kunci_groq, suara::tambah_kunci_groq, suara::hapus_kunci_groq, video::periksa_groq, video::pilih_mode,
             video::info_proyek, video::simpan_proyek, video::gambar_proyek, video::pratinjau_video, video::model_whisper, video::pasang_gpu, video::cek_gpu, video::pilih_model, video::buat_video,
-            video::batal_video, video::daftar_video, video::buat_thumbnail, video::simpan_desk, video::tandai_unggah, video::putar_video, video::buka_unggah, video::buat_deskripsi,
+            video::batal_video, video::daftar_video, video::buat_thumbnail, video::simpan_desk, video::tandai_unggah, video::putar_video, video::buka_unggah, video::buka_studio, video::buat_deskripsi,
             video::info_cerita, video::buat_cerita, video::simpan_aset, video::tambah_kamus, video::pilih_gambar_aset, video::gambar_aset,
             video::daftar_short, video::tambah_short, video::putar_short, video::buat_caption, video::simpan_caption, video::tandai_short,
             video::model_teks, video::hapus_blok, video::info_profil, video::simpan_profil, video::gambar_profil, video::maskot_profil, video::impor_epub, video::buka_video
