@@ -33,7 +33,60 @@ const ATURAN = `ATURAN GAYA (wajib sama di setiap bab):
 // tag suara hanya untuk TTS, tidak ikut jadi teks di layar atau hitungan kata
 const tanpaTag = (s) => s.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
-const NARATOR = 'Charon';
+// suara narator bisa diganti per proyek; teks kosong = bawaan AI Studio
+const narator = () => ingat(`narator:${id}`) ?? 'Charon';
+const SUARA = 'Zephyr Puck Charon Kore Fenrir Leda Orus Aoede Callirrhoe Autonoe Enceladus Iapetus Umbriel Algieba Despina Erinome Algenib Rasalgethi Laomedeia Achernar Alnilam Schedar Gacrux Pulcherrima Achird Zubenelgenubi Vindemiatrix Sadachbia Sadaltager Sulafat'.split(' ');
+// kotak ketik + daftar suara; nama di luar daftar tetap boleh. Perubahan dikabarkan lewat "change" seperti input biasa.
+let nomorSuara = 0;
+function pilihSuara(input) {
+  const daftar = el('ul', {className: 'daftarsuara', id: `daftarsuara${++nomorSuara}`, hidden: true});
+  daftar.setAttribute('role', 'listbox');
+  Object.assign(input, {type: 'text', autocomplete: 'off', spellcheck: false, placeholder: 'Suara bawaan AI Studio'});
+  for (const [a, v] of [['role', 'combobox'], ['aria-controls', daftar.id], ['aria-expanded', 'false']]) input.setAttribute(a, v);
+  let aktif = -1;
+  const opsi = () => [...daftar.querySelectorAll('[role=option]')];
+  const tandai = (n) => {
+    aktif = n;
+    opsi().forEach((o, i) => { o.setAttribute('aria-selected', String(i === n)); if (i === n) { input.setAttribute('aria-activedescendant', o.id); o.scrollIntoView({block: 'nearest'}); } });
+    if (n < 0) input.removeAttribute('aria-activedescendant');
+  };
+  const tutup = () => { daftar.hidden = true; input.setAttribute('aria-expanded', 'false'); tandai(-1); };
+  const pilih = (v) => { input.value = v; tutup(); input.dispatchEvent(new Event('change')); };
+  const buka = (saring) => {
+    const s = saring.toLowerCase();
+    const awal = (x) => x.toLowerCase().startsWith(s);
+    // yang berawalan sama didahulukan
+    const cocok = SUARA.filter((x) => x.toLowerCase().includes(s)).sort((x, y) => (s ? awal(y) - awal(x) : 0));
+    const butir = (s ? cocok : ['', ...cocok]).map((v, i) => {
+      const o = el('li', {id: `${daftar.id}-${i}`, textContent: v || 'Suara bawaan AI Studio', onmousedown: (e) => e.preventDefault(), onclick: () => pilih(v)});
+      o.setAttribute('role', 'option'); o.dataset.v = v;
+      if (v.toLowerCase() === input.value.trim().toLowerCase()) o.className = 'kini';
+      return o;
+    });
+    daftar.replaceChildren(...(butir.length ? butir : [el('li', {className: 'kosong', textContent: `"${saring}" tidak ada di daftar. Tekan Enter untuk memakainya.`})]));
+    daftar.hidden = false; input.setAttribute('aria-expanded', 'true');
+    tandai(s && cocok[0]?.toLowerCase().startsWith(s) ? 0 : -1);
+  };
+  input.addEventListener('change', () => { const v = input.value.trim(); input.value = SUARA.find((x) => x.toLowerCase() === v.toLowerCase()) || v; });
+  input.onfocus = () => { input.select(); buka(''); };
+  input.onclick = () => { if (daftar.hidden) buka(''); };
+  input.oninput = () => buka(input.value.trim());
+  input.onblur = tutup;
+  input.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (daftar.hidden) return buka('');
+      const n = opsi().length;
+      if (n) tandai((aktif + (e.key === 'ArrowDown' ? 1 : aktif < 0 ? 0 : -1) + n) % n);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pilih(!daftar.hidden && aktif >= 0 ? opsi()[aktif].dataset.v : input.value.trim());
+    } else if (e.key === 'Escape' && !daftar.hidden) {
+      e.preventDefault(); e.stopPropagation(); tutup(); // jangan sampai pop up-nya ikut tertutup
+    }
+  };
+  return el('div', {className: 'combo'}, input, daftar);
+}
 // tanpa ini narasinya terlalu lambat untuk video pendek
 const TEMPO = 'fast-paced, brisk delivery, short pauses';
 
@@ -55,7 +108,7 @@ function susunSuara(adegan, gayaNarator) {
 }
 
 function tampilSuara(h) {
-  const namaSuara = (siapa) => (siapa ? h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase())?.suara || '' : NARATOR);
+  const namaSuara = (siapa) => (siapa ? h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase())?.suara || '' : narator());
   const suara = (siapa) => `${siapa || 'Narator'} (${namaSuara(siapa) || 'suara bawaan'})`;
   const salin = (label, teks) => el('button', {textContent: label, onclick: async (e) => {
     try { await navigator.clipboard.writeText(teks); e.target.textContent = 'Disalin'; setTimeout(() => { e.target.textContent = label; }, 1200); } catch (x) { $('#pesancerita').textContent = String(x); }
@@ -72,22 +125,29 @@ function tampilSuara(h) {
     const untuk = id;
     const pembicara = [...new Set(bagian.map((b) => b.siapa))];
     $('#juduldetail').textContent = `Bagian ${i + 1}`;
+    $('#ringkasdetail').textContent = `${bagian.length} blok · ${pembicara.length} pembicara`;
     $('#isidetail').replaceChildren(...pembicara.map((siapa, n) => {
       const t = h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase());
-      const isian = el('input', {value: namaSuara(siapa), placeholder: 'kosong = suara bawaan', disabled: !t});
-      isian.setAttribute('list', 'daftarsuara');
+      const kini = namaSuara(siapa);
+      const isian = el('input', {value: kini, disabled: Boolean(siapa) && !t, ariaLabel: `Suara ${siapa || 'Narator'}`});
+      const combo = pilihSuara(isian);
       isian.onchange = async () => {
         try {
-          const suaraBaru = isian.value.trim();
-          t.suara = suaraBaru; // lebih dulu, supaya tombol AI Studio yang langsung ditekan sudah membawanya
-          await invoke('simpan_aset', {id: untuk, jenis: 'tokoh', nama: t.nama, ciri: t.ciri, suara: suaraBaru, atribut: t.atribut || ''});
+          const suaraBaru = isian.value;
+          if (!siapa) simpan(`narator:${untuk}`, suaraBaru);
+          else {
+            t.suara = suaraBaru; // lebih dulu, supaya tombol AI Studio yang langsung ditekan sudah membawanya
+            await invoke('simpan_aset', {id: untuk, jenis: 'tokoh', nama: t.nama, ciri: t.ciri, suara: suaraBaru, atribut: t.atribut || ''});
+          }
           await tampilCerita();
-          $('#pesandetail').textContent = `Suara ${t.nama} tersimpan.`;
+          $('#pesandetail').textContent = `Suara ${siapa || 'Narator'} tersimpan.`;
         } catch (e) { $('#pesandetail').textContent = String(e); }
       };
+      const baris = bagian.flatMap((b, k) => (b.siapa === siapa
+        ? [el('li', {}, el('b', {textContent: `Blok ${k + 1}`}), el('span', {textContent: b.gaya.replace(`, ${TEMPO}`, '')}))] : []));
       return el('div', {className: 'pembicara'},
-        el('label', {className: 'tegak'}, `Speaker ${n + 1}: ${siapa || 'Narator'}`, isian),
-        ...bagian.map((b, k) => (b.siapa === siapa ? el('small', {textContent: `Blok ${k + 1} · ${b.gaya}`}) : '')));
+        el('div', {className: 'baris-suara'}, el('span', {}, el('small', {textContent: `Speaker ${n + 1}`}), el('b', {textContent: siapa || 'Narator'})), combo),
+        el('details', {}, el('summary', {textContent: `Style (${baris.length} blok)`}), el('ul', {}, ...baris)));
     }));
     $('#pesandetail').textContent = '';
     $('#studiodetail').onclick = () => { $('#detailstudio').close(); bukaStudio(tampil[i]); };
@@ -95,15 +155,16 @@ function tampilSuara(h) {
   };
   const tampil = susunSuara(h.adegan, h.gaya || 'calm, engaging storyteller');
   $('#bagiansuara').replaceChildren(...tampil.map((bagian, i) => el('div', {className: 'bagian'},
-    el('h3', {textContent: `Bagian ${i + 1}: ${[...new Set(bagian.map((b) => b.siapa))].map(suara).join(' + ')}`}),
-    el('p', {className: 'tombol'},
-      el('button', {className: 'utama studio', textContent: 'AI Studio', onclick: () => bukaStudio(bagian)}),
-      el('button', {className: 'detail', textContent: 'Detail', onclick: () => detail(bagian, i)})),
+    el('header', {},
+      el('div', {}, el('h3', {textContent: `Bagian ${i + 1}`}), el('small', {textContent: [...new Set(bagian.map((x) => x.siapa))].map(suara).join(' + ')})),
+      el('p', {className: 'tombol'},
+        el('button', {className: 'detail', textContent: 'Detail', onclick: () => detail(bagian, i)}),
+        el('button', {className: 'utama studio', textContent: 'AI Studio', onclick: () => bukaStudio(bagian)}))),
     ...bagian.map((b, k) => el('div', {className: 'giliran'},
-      el('b', {textContent: `Blok ${k + 1} · ${suara(b.siapa)}`}),
+      el('div', {className: 'kepala'}, el('b', {textContent: `Blok ${k + 1} · ${suara(b.siapa)}`}),
+        el('p', {className: 'tombol'}, salin('Salin teks', b.teks), salin('Salin gaya', b.gaya))),
       el('p', {textContent: b.teks}),
-      el('small', {textContent: `Style: ${b.gaya}`}),
-      el('p', {className: 'tombol'}, salin('Salin teks', b.teks), salin('Salin gaya', b.gaya)))))));
+      el('small', {textContent: `Style: ${b.gaya}`}))))));
 }
 
 function promptAnimasi(judul, h) {
@@ -182,7 +243,8 @@ function barisAset(untuk, jenis, t, ubahSuara) {
   const gambar = el('img', {alt: `Gambar ${t.nama}`, hidden: true});
   const ket = el('small', {role: 'status'});
   const atribut = el('textarea', {rows: 5, value: t.atribut || '', placeholder: 'syal: hijau toska #2f7f78'});
-  const suara = el('input', {value: t.suara || '', placeholder: 'Nama suara di AI Studio'});
+  const suara = el('input', {value: t.suara || '', ariaLabel: `Suara ${t.nama}`});
+  const comboSuara = pilihSuara(suara);
   const arg = {id: untuk, jenis, nama: t.nama};
   const muat = async () => {
     const url = urlBerkas(await invoke('gambar_aset', arg), 'image/png');
@@ -220,7 +282,7 @@ function barisAset(untuk, jenis, t, ubahSuara) {
   return el('details', {className: 'tokoh'}, el('summary', {}, el('b', {textContent: t.nama}), ringkas), rincian,
     el('details', {className: 'ubah'}, el('summary', {textContent: 'Ubah'}),
       el('label', {className: 'tegak'}, 'Ciri', ciri), el('label', {className: 'tegak'}, 'Atribut (satu per baris)', atribut),
-      el('label', {className: 'tegak'}, 'Suara', suara), tombol, ket, gambar));
+      el('div', {className: 'tegak'}, 'Suara', comboSuara), tombol, ket, gambar));
 }
 
 const masukKamus = async () => {

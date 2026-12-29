@@ -83,14 +83,14 @@ async function isiAIStudio(data) {
 
 function pasang() {
   const kotak = document.createElement('div');
-  kotak.style.cssText = 'position:fixed;right:340px;bottom:12px;z-index:999;display:flex;gap:10px;align-items:center;font:13px sans-serif';
+  kotak.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:999;display:flex;gap:10px;align-items:center;font:13px sans-serif';
   const pesan = document.createElement('span');
   pesan.setAttribute('role', 'status');
   pesan.style.cssText = 'background:#202124;color:#fff;padding:6px 10px;border-radius:8px;max-width:420px';
   pesan.hidden = true;
   const tombol = document.createElement('button');
   tombol.textContent = 'Isi dari Scriptora';
-  tombol.style.cssText = 'background:#4f6f60;color:#fff;border:0;border-radius:999px;padding:10px 18px;cursor:pointer;font:inherit';
+  tombol.style.cssText = 'background:#4f6f60;color:#fff;border:0;border-radius:999px;padding:8px 18px;cursor:pointer;font:inherit;white-space:nowrap';
   tombol.onclick = async () => {
     tombol.disabled = true; pesan.hidden = false; pesan.textContent = 'Mengisi…';
     try {
@@ -99,8 +99,11 @@ function pasang() {
       pesan.textContent = await isiAIStudio(data);
     } catch (e) { pesan.textContent = e.message; }
     tombol.disabled = false;
+    // pesannya hilang sendiri supaya tidak menutupi halaman
+    const isi = pesan.textContent;
+    setTimeout(() => { if (pesan.textContent === isi) pesan.hidden = true; }, 8000);
   };
-  kotak.append(pesan, tombol);
+  kotak.append(tombol, pesan);
   document.body.append(kotak);
   // AI Studio berpindah halaman tanpa memuat ulang, jadi tombolnya mengikuti alamat
   const tampil = () => { kotak.style.display = location.pathname.includes('generate-speech') ? 'flex' : 'none'; };
