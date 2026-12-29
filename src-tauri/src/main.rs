@@ -9,10 +9,22 @@ use std::{path::PathBuf, sync::{atomic::Ordering, OnceLock}};
 use tauri::{ipc::Response, AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-/// Folder aplikasi terpasang (ditandai uninstall.exe). `None` saat dijalankan dari hasil build.
+/// Folder aplikasi terpasang (ditandai uninstall.exe). Saat dijalankan dari hasil build,
+/// dipakai SCRIPTORA_PASANG atau isi folder_instalasi.txt di akar proyek. `None` kalau tidak ada.
 pub(crate) fn pasang() -> Option<PathBuf> {
-    let d = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    d.join("uninstall.exe").is_file().then_some(d)
+    let env = std::env::var_os("SCRIPTORA_PASANG").map(PathBuf::from);
+    let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from));
+    let berkas = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../folder_instalasi.txt"));
+    pilih_pasang([env, exe, berkas.ok().map(|t| dari_teks(&t))])
+}
+
+/// Notepad bisa menambah BOM dan baris baru.
+fn dari_teks(t: &str) -> PathBuf {
+    PathBuf::from(t.trim_start_matches('\u{feff}').trim())
+}
+
+fn pilih_pasang(calon: [Option<PathBuf>; 3]) -> Option<PathBuf> {
+    calon.into_iter().flatten().find(|d| d.join("uninstall.exe").is_file())
 }
 
 pub(crate) fn dokumen(app: &AppHandle) -> Result<PathBuf, String> {
@@ -85,6 +97,13 @@ fn buka_folder(app: AppHandle, id: String) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        // harus plugin pertama; dibuka lagi = jendela yang sudah ada dimunculkan
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(suara::Tugas::default())
@@ -95,7 +114,7 @@ fn main() {
             suara::buat_mp3, suara::batal_mp3, suara::kunci_groq, suara::tambah_kunci_groq, suara::hapus_kunci_groq, video::periksa_groq, video::pilih_mode,
             video::info_proyek, video::simpan_proyek, video::gambar_proyek, video::pratinjau_video, video::model_whisper, video::pasang_gpu, video::cek_gpu, video::pilih_model, video::buat_video,
             video::batal_video, video::daftar_video, video::buat_thumbnail, video::simpan_desk, video::tandai_unggah, video::putar_video, video::buka_unggah, video::buka_studio, video::buat_deskripsi,
-            video::info_cerita, video::buat_cerita, video::simpan_aset, video::tambah_kamus, video::pilih_gambar_aset, video::gambar_aset,
+            video::info_cerita, video::semua_tokoh, video::tambah_tokoh, video::hapus_tokoh, video::daftar_cerita, video::buat_cerita, video::simpan_aset, video::tambah_kamus, video::pilih_gambar_aset, video::gambar_aset,
             video::daftar_short, video::tambah_short, video::putar_short, video::buat_caption, video::simpan_caption, video::tandai_short,
             video::model_teks, video::hapus_blok, video::info_profil, video::simpan_profil, video::gambar_profil, video::maskot_profil, video::impor_epub, video::buka_video
         ])
@@ -107,4 +126,19 @@ fn main() {
                 let _ = video::batal_video(app.clone());
             }
         });
+}
+
+#[cfg(test)]
+mod uji_pasang {
+    use super::*;
+
+    #[test]
+    fn memakai_folder_dari_berkas_kalau_exe_bukan_instalasi() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("uninstall.exe"), "").unwrap();
+        let isi = format!("\u{feff}{}\r\n", t.path().display());
+        let calon = [None, Some(t.path().join("build")), Some(dari_teks(&isi))];
+        assert_eq!(pilih_pasang(calon), Some(t.path().to_path_buf()));
+        assert_eq!(pilih_pasang([None, None, None]), None);
+    }
 }

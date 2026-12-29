@@ -38,7 +38,7 @@
   <div id="gagang" role="separator" aria-orientation="vertical" aria-label="Lebar daftar bab" tabindex="0" title="Tarik untuk mengubah lebar"></div>
   <main>
     <div class="tab">
-      <button id="tabbaca" aria-pressed="true">Baca</button><button id="tabsuara" aria-pressed="false">Buat suara</button><button id="tabvideo" aria-pressed="false">Video</button><button id="tabdaftar" aria-pressed="false">Daftar video</button><button id="tabcerita" aria-pressed="false">Cerita</button><button id="tabatur" aria-pressed="false">Pengaturan</button>
+      <button id="tabbaca" aria-pressed="true">Baca</button><button id="tabsuara" aria-pressed="false">Buat suara</button><button id="tabvideo" aria-pressed="false">Buat Video</button><button id="tabdaftar" aria-pressed="false">Daftar video</button><button id="tabcerita" aria-pressed="false">Cerita</button><button id="tabatur" aria-pressed="false">Pengaturan</button>
       <span id="maju" role="status"></span><button id="batal" hidden>Batal</button><button id="tombollog">Log</button>
     </div>
     <div id="isi"><article id="teks"><p>Pilih satu bab di daftar.</p></article>
@@ -121,19 +121,9 @@
       </section>
       <section id="daftarvideo" class="panel" hidden>
         <div id="kepaladaftar"><h2>Daftar video</h2><button id="keaturdesk">Pengaturan deskripsi</button><button id="foldervideo">Buka folder video</button>
-          <p class="platform" id="jenisvideo" role="group" aria-label="Jenis video"><button id="jenispanjang" aria-pressed="true">Video panjang</button><button id="jenisshort" aria-pressed="false">Short</button></p>
           <p class="platform" id="saringvideo" role="group" aria-label="Status publish"><button id="belumpublish" aria-pressed="true">Belum publish</button><button id="sudahpublish" aria-pressed="false">Sudah publish</button></p>
           <label class="urutkan">Urutkan <select id="urutvideo"><option value="lama">Terlama ke terbaru</option><option value="baru">Terbaru ke terlama</option></select></label></div>
         <div id="kartuvideo"></div>
-        <div id="short" hidden>
-          <div id="kepalashort">
-          <p class="tombol"><button id="tambahshort">Tambah video short…</button></p>
-          <p><small>Pilih bab di daftar kiri, lalu tambahkan MP4-nya. Videonya dipindahkan dari folder asal ke folder proyek.</small></p>
-          <p class="platform" id="saringshort" role="group" aria-label="Status publish video short"><button id="shortbelum" aria-pressed="true">Belum publish</button><button id="shortsudah" aria-pressed="false">Sudah publish</button></p>
-          </div>
-          <p><small id="pesanshort" role="status"></small></p>
-          <div id="kartushort"></div>
-        </div>
         <div id="aturdesk" hidden>
           <p class="balik"><button id="tutupaturdesk">‹ Semua video</button></p>
           <h2>Pengaturan deskripsi</h2>
@@ -174,7 +164,7 @@
           <h2 id="namavideo"></h2><p><small id="babvideo"></small></p>
           <video id="pemutarvideo" controls preload="metadata" hidden></video>
           <p class="keunggah"><button id="keyt">Upload ke YouTube</button><button id="kett">Upload ke TikTok</button></p>
-          <p><small id="ketunggah" role="status">Membuka halaman upload dan menyalin lokasi video. Di sana tekan Pilih file, Ctrl+V, lalu Enter. Platformnya langsung dicentang.</small></p>
+          <p><small id="ketunggah" role="status">Membuka halaman upload; ekstensi Scriptora memasang video dan teksnya. Sisanya Anda lanjutkan sendiri. Platformnya langsung dicentang.</small></p>
           <p class="unggah"><label class="yt"><input type="checkbox" id="sudahyt"> Sudah di YouTube</label><label class="tt"><input type="checkbox" id="sudahtt"> Sudah di TikTok</label></p>
           <p class="platform" role="group" aria-label="Deskripsi untuk"><button id="pilihyoutube" aria-pressed="true">YouTube</button><button id="pilihtiktok" aria-pressed="false">TikTok</button></p>
           <div id="isiyoutube">
@@ -201,7 +191,31 @@
         </div>
       </section>
       <section id="cerita" class="panel" hidden>
-        <div class="aksi"><button class="utama" id="buatcerita" disabled>Buat cerita</button><span id="pesancerita" role="status">Klik satu bab di daftar kiri.</span></div>
+        <p class="platform" id="jeniscerita" role="group" aria-label="Isi halaman"><button id="jeniscerita-teks" aria-pressed="true">Cerita</button><button id="jeniscerita-video" aria-pressed="false">Video</button><button id="jeniscerita-kamus" aria-pressed="false">Kamus karakter</button></p>
+        <div id="halamankamus" hidden>
+          <p class="balik"><button id="balikkamus">‹ Kembali ke bab</button></p>
+          <input id="caritokoh" type="search" placeholder="Cari nama, suara, ciri, atau atribut…" aria-label="Cari karakter" autocomplete="off">
+          <small id="hasilcari" role="status"></small>
+          <div id="kamustokoh" class="kotak" aria-label="Kamus karakter">
+            <h2>Kamus karakter <small>dipakai ulang di bab lain</small></h2>
+            <form id="tambahtokoh" class="tombol"><input id="namatokoh" placeholder="Nama karakter baru" aria-label="Nama karakter baru" autocomplete="off"><button>Tambah karakter</button></form>
+            <small id="pesankamus" role="status"></small>
+            <div id="daftartokoh"></div>
+            <details id="tempeljson"><summary>Tempel JSON dari Claude (opsional)</summary>
+              <textarea id="tempelkamus" rows="3" aria-label="JSON kamus" placeholder='{"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian dan kode warna"]}]}'></textarea>
+              <p class="tombol"><button id="masukkamus">Masukkan ke kamus</button></p>
+            </details>
+          </div>
+        </div>
+        <div id="pilihcerita"></div>
+        <div id="short" hidden>
+          <p class="platform" id="saringshort" role="group" aria-label="Status publish video"><button id="shortbelum" aria-pressed="true">Belum publish</button><button id="shortsudah" aria-pressed="false">Sudah publish</button></p>
+          <p><small id="pesanshort" role="status"></small></p>
+          <div id="kartushort"></div>
+        </div>
+        <div id="detailcerita" hidden>
+        <p class="balik"><button id="balikcerita">‹ Daftar bab</button></p>
+        <div class="aksi"><button class="utama" id="buatcerita" disabled>Buat cerita</button><button id="bukakamus">Kamus karakter</button><span id="pesancerita" role="status"></span></div>
         <div class="kotak">
           <h2>Model teks</h2>
           <p><small>Dicoba dari nomor 1. Kalau kuotanya habis atau gagal dihubungi, pindah ke nomor berikutnya.</small></p>
@@ -213,7 +227,7 @@
           <div id="naskahcerita">
           <div class="kotak">
             <h2>Suara <small id="katanarasi"></small></h2>
-            <p><small>Tiap bagian = satu kali <b>Run</b> di AI Studio. Tambah blok sebanyak di daftar (pembicaranya bergantian sendiri), atur suara Speaker 1 dan 2 seperti judul bagian, lalu tempel teks dan gayanya. Unduh tiap hasil dan beri nama bagian-1, bagian-2, dan seterusnya.</small></p>
+            <p><small>Tiap bagian = satu kali <b>Run</b> di AI Studio. Tambah blok sebanyak di daftar (pembicaranya bergantian sendiri), atur suara Speaker 1 dan 2 seperti judul bagian, lalu tempel teks dan gayanya. Unduh tiap hasil; ekstensi menyimpannya otomatis (folder Ch …, berkas Bagian …). Tanpa ekstensi, beri nama sendiri menurut urutan bagiannya.</small></p>
             <p><small>Tombol <b>AI Studio</b> membawa satu bagian ke AI Studio (perlu ekstensi Chrome Scriptora). Tombol Run tetap Anda yang tekan.</small></p>
             <p><small id="pesanstudio" role="status"></small></p>
             <div id="bagiansuara"></div>
@@ -235,14 +249,7 @@
             <small id="pesananimasi" role="status"></small>
           </div>
           </div>
-          <aside id="kamus" class="kotak" aria-label="Kamus karakter">
-            <h2>Kamus karakter <small>dipakai ulang di bab lain</small></h2>
-            <label class="tegak">Tempel JSON kamus dari jawaban Claude
-              <textarea id="tempelkamus" rows="3" placeholder='{"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian dan kode warna"]}]}'></textarea></label>
-            <p class="tombol"><button id="masukkamus">Masukkan ke kamus</button></p>
-            <small id="pesankamus" role="status"></small>
-            <div id="daftartokoh"></div>
-          </aside>
+        </div>
         </div>
       </section>
       <section id="atur" class="panel" hidden>
@@ -257,6 +264,7 @@
         <label>Maskot <button id="pilihmaskot">Pilih gambar</button> <button id="hapusmaskot">Ikut profil</button> <small id="ketmaskot"></small></label>
         <label>Nama di bawah halaman <input id="nama_tanda" maxlength="40"></label>
         <label>Detik per gambar di akhir video (0 = tanpa) <input type="number" id="detik_gambar" min="0" max="30" step="0.5"></label>
+        <label>Singkatan novel untuk playlist YouTube <input id="desk_singkatan" maxlength="30" placeholder="mis. LOTM"></label>
         <p><button id="warnabawaan">Kembalikan warna bawaan</button></p>
         <p><button class="utama" id="simpanatur">Simpan pengaturan</button> <span id="pesanatur" role="status"></span></p>
         </div>
@@ -300,6 +308,9 @@
   <nav id="tablog" aria-label="Bagian log"><button data-bagian="" aria-pressed="true">Semua</button><button data-bagian="suara" aria-pressed="false">Suara</button><button data-bagian="video" aria-pressed="false">Video</button><button data-bagian="deskripsi" aria-pressed="false">Deskripsi</button></nav>
   <pre id="isilog"></pre>
 </aside>
+<dialog id="layarshort" aria-label="Pemutar video short">
+  <div><button id="tutupshort">Tutup</button><video id="videoshort" controls playsinline></video></div>
+</dialog>
 <script src="app.js"></script>
 <script src="suara.js"></script>
 <script src="video.js"></script>

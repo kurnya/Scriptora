@@ -2,6 +2,10 @@
 // Bergantung pada nama elemen halaman Google; kalau Google mengubahnya, pesan galat menyebut bagian yang hilang.
 // dicatat sebelum halaman sempat mengubah alamatnya
 const otomatis = location.hash === '#scriptora';
+// nama bagian yang diisi di tab ini; latar.js memakainya untuk menamai unduhan
+let nama = '';
+// yang dipakai adalah tab yang terakhir diklik, jadi dua tab AI Studio tidak tertukar
+const catatNama = () => chrome.storage.local.set({nama});
 const tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
 async function cari(fungsi, apa) {
   for (let i = 0; i < 60; i++) {
@@ -65,6 +69,9 @@ async function isiGaya(blok, gaya) {
 
 async function isiAIStudio(data) {
   if (data?.scriptora !== 1 || !data.blok?.length) throw new Error('Salin dulu satu bagian dari Scriptora (tombol "Salin untuk AI Studio").');
+  // dicatat dari awal: kalau satu suara atau gaya gagal dan dibetulkan manual, unduhannya tetap bernama
+  nama = data.nama || '';
+  await catatNama();
   await aturJumlah(data.blok.length);
   for (const [i, b] of data.blok.entries()) {
     // kosong: biarkan suara bawaan AI Studio
@@ -82,6 +89,7 @@ async function isiAIStudio(data) {
 }
 
 function pasang() {
+  for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, catatNama, true);
   const kotak = document.createElement('div');
   kotak.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:999;display:flex;gap:10px;align-items:center;font:13px sans-serif';
   const pesan = document.createElement('span');
@@ -91,11 +99,12 @@ function pasang() {
   const tombol = document.createElement('button');
   tombol.textContent = 'Isi dari Scriptora';
   tombol.style.cssText = 'background:#4f6f60;color:#fff;border:0;border-radius:999px;padding:8px 18px;cursor:pointer;font:inherit;white-space:nowrap';
-  tombol.onclick = async () => {
+  const bacaSalinan = async () => {
+    try { return JSON.parse(await navigator.clipboard.readText()); } catch { return null; }
+  };
+  const jalankan = async (data) => {
     tombol.disabled = true; pesan.hidden = false; pesan.textContent = 'Mengisi…';
     try {
-      let data;
-      try { data = JSON.parse(await navigator.clipboard.readText()); } catch { data = null; }
       pesan.textContent = await isiAIStudio(data);
     } catch (e) { pesan.textContent = e.message; }
     tombol.disabled = false;
@@ -103,6 +112,14 @@ function pasang() {
     const isi = pesan.textContent;
     setTimeout(() => { if (pesan.textContent === isi) pesan.hidden = true; }, 8000);
   };
+  tombol.onclick = async () => jalankan(await bacaSalinan());
+  // bagian yang dioper dari tab baru (lihat latar.js); ditolak kalau tab ini sedang mengisi
+  chrome.runtime.onMessage.addListener((data, _, balas) => {
+    if (data.kabar) { pesan.hidden = false; pesan.textContent = data.kabar; return balas(true); }
+    if (tombol.disabled) return balas(false);
+    balas(true);
+    jalankan(data);
+  });
   kotak.append(tombol, pesan);
   document.body.append(kotak);
   // AI Studio berpindah halaman tanpa memuat ulang, jadi tombolnya mengikuti alamat
@@ -113,6 +130,9 @@ function pasang() {
     history.replaceState(null, '', location.pathname);
     // tunggu halamannya selesai tampil sebelum mengisi
     (async () => {
+      // kalau sudah ada tab Audio yang terbuka, bagiannya dikirim ke sana dan tab ini ditutup
+      const data = await bacaSalinan();
+      if (data?.scriptora === 1 && await chrome.runtime.sendMessage(data).catch(() => false)) return;
       for (let i = 0; i < 300 && !semuaBlok().length && !tombolTeks('Create new dialog'); i++) await tunggu(100);
       tombol.click();
     })();

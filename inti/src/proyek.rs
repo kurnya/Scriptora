@@ -357,6 +357,7 @@ pub fn simpan_info(dir: &Path, i: &Info) -> Result<(), String> {
 /// Hapus satu paragraf dari tampilan, suara, dan video; `teks` = None memulihkan semua di bab itu.
 /// Berkas asli di hasil/ tidak diubah.
 pub fn hapus_blok(dir: &Path, stem: &str, nomor: usize, teks: Option<String>) -> Result<(), String> {
+    let stem = aman(stem)?;
     let p = dir.join("audio/teks_dihapus.json");
     let mut isi: HashMap<String, Vec<(usize, String)>> = match fs::read(&p) {
         Ok(b) => serde_json::from_slice(&b).map_err(galat("Catatan hapus rusak", &p))?,
@@ -364,10 +365,17 @@ pub fn hapus_blok(dir: &Path, stem: &str, nomor: usize, teks: Option<String>) ->
         Err(e) => return Err(format!("Catatan hapus tidak terbaca: {e}")),
     };
     match teks {
-        Some(t) => isi.entry(aman(stem)?.into()).or_default().push((nomor, t)),
+        Some(t) => isi.entry(stem.into()).or_default().push((nomor, t)),
         None => {
-            isi.remove(stem);
+            if isi.remove(stem).is_none() {
+                return Ok(());
+            }
         }
+    }
+    // MP3 lama masih membacakan teks sebelumnya: disisihkan (bukan dihapus) supaya dibuat ulang
+    let mp3 = dir.join(format!("audio/mp3/{stem}.mp3"));
+    if mp3.is_file() {
+        fs::rename(&mp3, mp3.with_extension("mp3.lama")).map_err(galat("Gagal menyisihkan MP3 lama", &mp3))?;
     }
     let tmp = p.with_extension("json.tmp");
     fs::create_dir_all(p.parent().unwrap())
@@ -582,6 +590,21 @@ mod uji {
         assert_eq!(daftar(&akar).len(), 1, "cadangan tidak tampil sebagai proyek");
         assert!(fs::read_dir(&akar).unwrap().flatten().any(|e| e.path().join("baru.txt").is_file()), "cadangan disimpan");
         assert!(baca_bab(&dir, "../x").is_err() && folder(&akar, "..").is_err());
+    }
+
+    #[test]
+    fn hapus_paragraf_menyisihkan_mp3() {
+        let t = tempfile::tempdir().unwrap();
+        let (mp3, lama) = (t.path().join("audio/mp3/ch001.mp3"), t.path().join("audio/mp3/ch001.mp3.lama"));
+        tulis(mp3.clone(), "suara");
+        hapus_blok(t.path(), "ch001", 0, None).unwrap();
+        assert!(mp3.is_file(), "tidak ada yang dipulihkan: MP3 tetap");
+        hapus_blok(t.path(), "ch001", 1, Some("x".into())).unwrap();
+        assert!(!mp3.exists() && lama.is_file());
+        tulis(mp3.clone(), "baru");
+        hapus_blok(t.path(), "ch001", 0, None).unwrap();
+        assert!(!mp3.exists());
+        assert_eq!(fs::read_to_string(lama).unwrap(), "baru");
     }
 
     #[test]

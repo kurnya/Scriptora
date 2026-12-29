@@ -1,7 +1,8 @@
 # Scriptora
 
 - Jalankan dari kode (terminal VS Code di folder ini): `cargo run --release -p pembaca-bab`.
-  Saat dijalankan begini, data tetap di `Dokumen\PembacaBab`.
+  Saat dijalankan begini, data diambil dari folder instalasi yang tertulis di `folder_instalasi.txt`
+  (atau variabel `SCRIPTORA_PASANG`). Kalau tidak ada, data di `Dokumen\PembacaBab`.
 - `rakit-installer.bat`: membuat installer sendiri (hasilnya di `target\release\bundle\nsis`).
 
 Proyek disimpan di `data\` di dalam folder instalasi (biasanya `%LOCALAPPDATA%\Scriptora`). Pemasangan
@@ -17,11 +18,19 @@ Video bersuara Gemini juga butuh `pywhispercpp` dan model Whisper. Model yang su
 dipakai; kalau tidak ada, diunduh ke `model\` di folder instalasi. Membaca, memutar, suara Gemini, deskripsi, dan impor EPUB tidak butuh Python.
 
 ## Tab
-- **Baca**: baca dan putar; tombol ✕ membuang paragraf dari suara dan video (berkas asli tidak diubah).
+- **Baca**: baca dan putar; tombol ✕ membuang paragraf dari suara dan video (berkas asli tidak diubah). MP3 bab itu diganti nama menjadi `.mp3.lama`; buat lagi MP3-nya.
 - **Buat suara**: Edge atau Gemini, banyak key, prioritas model, kamus.
 - **Video**: pratinjau halaman, lalu buat video dari bab yang dicentang.
 - **Daftar video**: judul, deskripsi, thumbnail.
 - **Pengaturan**: warna, huruf, gambar latar, maskot, teks deskripsi per proyek.
+
+## Ekstensi AI Studio
+Pasang: buka `chrome://extensions`, nyalakan Developer mode, **Load unpacked**, pilih folder `ekstensi`.
+Sesudah berkasnya berubah, tekan tombol muat ulang di halaman itu. Muat ulang juga tab AI Studio yang sedang terbuka.
+Kalau tab Audio (generate-speech) sudah terbuka, tombol **AI Studio** mengisi tab itu; tab baru yang sempat muncul langsung ditutup.
+Suara yang diunduh dari bagian yang diisi ekstensi disimpan sebagai `Downloads\Scriptora\Ch 12\Ch 12 Bagian 2.wav`.
+Tombol **Upload ke YouTube/TikTok** membuat ekstensi memasang video, judul, dan deskripsi di halaman upload; tombol lanjut/posting tetap ditekan sendiri.
+Sekali saja: di `chrome://extensions` > **Details** ekstensi Scriptora, nyalakan **Allow access to file URLs**.
 
 ## Impor EPUB
 EPUB dianggap sudah berbahasa Indonesia; aplikasi tidak menerjemahkan.

@@ -72,14 +72,13 @@ function baris(b) {
 
 async function pilih(b, tombol) {
   aktif = b.stem;
-  tampilCerita();
   document.querySelectorAll('.baris').forEach((x) => x.setAttribute('aria-current', x === tombol));
   hitung();
   try {
     const bab = await invoke('baca_bab', {id, stem: b.stem});
     if (aktif !== b.stem) return;
     tampilTeks(b, bab);
-    $('#isi').scrollTop = 0;
+    if ($('#cerita').hidden) $('#isi').scrollTop = 0;
     hentikan();
     if (b.status !== 'mp3') { $('#judulaudio').textContent = `${b.judul}: belum ada audio`; return; }
     const data = await invoke('audio_bab', {id, stem: b.stem});
@@ -98,7 +97,14 @@ function tampilTeks(b, bab) {
     try {
       await invoke('hapus_blok', {id: untuk, stem: b.stem, nomor, teks});
       const baru = await invoke('baca_bab', {id: untuk, stem: b.stem});
-      if (untuk === id && aktif === b.stem) tampilTeks(b, baru);
+      if (untuk !== id) return;
+      // MP3 bab ini sudah disisihkan
+      if (b.status === 'mp3') {
+        b.status = 'teks';
+        b.tombol.querySelector('small').textContent = tandaBab(b);
+        if (aktif === b.stem) { hentikan(); $('#judulaudio').textContent = `${b.judul}: buat ulang MP3-nya`; }
+      }
+      if (aktif === b.stem) tampilTeks(b, baru);
     } catch (e) { $('#teks').prepend(el('p', {role: 'alert', textContent: String(e)})); }
   };
   $('#teks').replaceChildren(...bab.blok.map((x) => el('div', {className: 'blok'}, el(x.tag, {textContent: x.teks}),

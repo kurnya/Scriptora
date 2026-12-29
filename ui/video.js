@@ -50,7 +50,7 @@ async function lanjutBatch() {
 function akhiriBatch(sebab) {
   const {jadi, gagal} = batch;
   batch = null;
-  const t = `${sebab}. ${jadi} video jadi${gagal.length ? `, gagal: Chapter ${gagal.join(', ')} (lihat Log, tab Video)` : ''}.`;
+  const t = `${sebab}. ${jadi} video jadi${gagal.length ? `, gagal: Chapter ${gagal.join(', ')} (lihat Log, tab Buat Video)` : ''}.`;
   teksDi('#ketbatch', t); catat(t, 'video');
 }
 $('#buatbatch').onclick = () => {
@@ -60,7 +60,7 @@ $('#buatbatch').onclick = () => {
 };
 
 function bukaTab(t) {
-  if (t === 'tabcerita') tampilCerita();
+  if (t === 'tabcerita') bukaCerita('');
   hentikanVideo();
   // proyek lain: buang sisa tampilan proyek sebelumnya
   if (untukProyek !== id) { untukProyek = id; atur = null; dipilih = null; halaman = 0; for (const s of ['#layar', '#sampulcontoh', '#sampul']) $(s).hidden = true; teksDi('#layarke', ''); }
@@ -144,7 +144,7 @@ async function cekGpu() {
 
 $('#pasanggpu').onclick = async () => {
   $('#pasanggpu').disabled = true;
-  teksDi('#ketgpu', 'Mengompilasi, bisa 5-15 menit. Lihat kemajuannya di Log, tab Video.');
+  teksDi('#ketgpu', 'Mengompilasi, bisa 5-15 menit. Lihat kemajuannya di Log, tab Buat Video.');
   try { teksDi('#ketgpu', await invoke('pasang_gpu')); } catch (e) { teksDi('#ketgpu', String(e)); } finally { $('#pasanggpu').disabled = false; cekGpu(); }
 };
 
@@ -222,7 +222,7 @@ async function muatDaftar() {
   try {
     const daftar = await invoke('daftar_video', {id: untuk});
     if (untuk !== id) return;
-    semuaVideo = daftar; tampilDaftar(); tampilJenis();
+    semuaVideo = daftar; tampilDaftar();
   } catch (e) { $('#kartuvideo').replaceChildren(el('p', {textContent: String(e)})); }
 }
 
@@ -283,13 +283,31 @@ for (const k of ['yt', 'tt']) $('#sudah' + k).onchange = async (e) => {
   try { await invoke('tandai_unggah', {id, no: v.no, tiktok: k === 'tt', sudah}); v[k] = sudah; teksDi('#pesandaftar', 'Tersimpan.'); } catch (err) { e.target.checked = !sudah; teksDi('#pesandaftar', String(err)); }
 };
 $('#pilihyoutube').onclick = () => pilihPlatform(false);
+// Teks biasa = lokasi video (bisa Ctrl+V manual); data untuk ekstensi diselipkan di bagian HTML.
+async function salinUnggah(tiktok, file, judul, desk, playlist = '') {
+  const data = {scriptora: 2, platform: tiktok ? 'tiktok' : 'youtube', file, judul, desk, playlist};
+  const kode = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))));
+  const sebagai = (teks, type) => new Blob([teks], {type});
+  try {
+    await navigator.clipboard.write([new ClipboardItem({'text/plain': sebagai(file, 'text/plain'), 'text/html': sebagai(`<span>SCRIPTORA:${kode}</span>`, 'text/html')})]);
+    return 'Ekstensi akan mengisi halaman upload. Tanpa ekstensi: Pilih file, Ctrl+V, Enter.';
+  } catch { return `Gagal menyalin. Salin sendiri: ${file}`; }
+}
+
+// nama playlist YouTube dari volume bab, mis. "[SHORT] LOTM Volume 1 : Clown"; kosong kalau datanya kurang
+async function namaPlaylist(untuk, jenis, stem) {
+  const singkat = (await invoke('info_proyek', {id: untuk})).deskripsi.desk_singkatan?.trim();
+  const vol = bar.get(stem)?.vol.match(/^Volume\s+(\d+)\s*:\s*(.+)$/i);
+  return singkat && vol ? `[${jenis}] ${singkat} Volume ${vol[1]} : ${vol[2].trim()}` : '';
+}
+
 async function unggah(tiktok) {
   try {
     let jalur = await invoke('putar_video', {id, no: dipilih.no});
     if (jalur.includes('\\')) jalur = jalur.replaceAll('/', '\\'); // kotak "Pilih file" Windows menolak garis miring
-    let ket = 'Lokasi video tersalin. Di halaman upload: Pilih file, Ctrl+V, Enter.';
-    try { await navigator.clipboard.writeText(jalur); } catch { ket = `Gagal menyalin. Salin sendiri: ${jalur}`; }
-    teksDi('#ketunggah', ket);
+    teksDi('#ketunggah', await salinUnggah(tiktok, jalur,
+      tiktok ? '' : $('#judulvideo').value, $(tiktok ? '#tiktok' : '#desk').value,
+      tiktok ? '' : await namaPlaylist(id, 'Audio Book', dipilih.bab[0])));
     await invoke('buka_unggah', {tiktok});
     // langsung ditandai; kalau batal diunggah, hilangkan centangnya sendiri
     const c = $(tiktok ? '#sudahtt' : '#sudahyt');
@@ -322,7 +340,7 @@ async function sampul(tegak) {
 }
 
 const WARNA = ['latar', 'tinta', 'redup'];
-const DESK = ['desk_intro', 'desk_catatan', 'desk_tagar', 'desk_tagar_tiktok', 'desk_tagar_short', 'desk_link', 'desk_judul', 'desk_label_isi', 'desk_label_novel', 'desk_ajakan'];
+const DESK = ['desk_intro', 'desk_catatan', 'desk_tagar', 'desk_tagar_tiktok', 'desk_tagar_short', 'desk_link', 'desk_judul', 'desk_label_isi', 'desk_label_novel', 'desk_ajakan', 'desk_singkatan'];
 
 let urutanTeks = [];
 function daftarUrutan(ol, urut, ubah, kosong) {
@@ -396,7 +414,7 @@ async function muatAtur() {
 
 async function bukaAturDesk() {
   await muatAtur();
-  for (const s of ['#rincian', '#kartuvideo', '#kepaladaftar', '#short']) $(s).hidden = true;
+  for (const s of ['#rincian', '#kartuvideo', '#kepaladaftar']) $(s).hidden = true;
   $('#aturdesk').hidden = false; teksDi('#pesandesk', atur ? '' : 'Pengaturan tidak bisa dibaca.'); $('#isi').scrollTop = 0;
   if (atur) $('#muatmodel').click();
 }
@@ -423,7 +441,7 @@ async function gambar(jenis, hapus) {
   if (!await simpanAtur()) return;
   try {
     await invoke('gambar_proyek', {id, jenis, hapus});
-    await muatAtur(); teksDi('#pesanatur', 'Tersimpan. Lihat hasilnya di tab Video.');
+    await muatAtur(); teksDi('#pesanatur', 'Tersimpan. Lihat hasilnya di tab Buat Video.');
   } catch (e) { teksDi('#pesanatur', String(e)); }
 }
 

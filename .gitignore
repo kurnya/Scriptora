@@ -11,6 +11,9 @@ src-tauri/gen/
 .DS_Store
 Thumbs.db
 
+# Setelan khusus komputer ini
+.cargo/
+
 # Secrets and local environment files
 .env
 .env.*
@@ -23,11 +26,9 @@ Thumbs.db
 *.deb
 *.AppImage
 
-# Local test/example scripts and installer launchers
-**/uji_*
+# Local test scripts
 **/test_*
 **/*_test.*
-**/examples/
-*.bat
 *.cmd
 *.sh
+folder_instalasi.txt

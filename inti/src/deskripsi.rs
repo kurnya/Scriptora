@@ -23,6 +23,8 @@ pub struct Setelan {
     pub desk_label_isi: String,
     pub desk_label_novel: String,
     pub desk_ajakan: String,
+    /// Singkatan judul novel untuk nama playlist YouTube, mis. LOTM. Kosong = playlist tidak dipilihkan.
+    pub desk_singkatan: String,
 }
 
 const TAGAR_LAMA: &str = "#lordofthemysteries #lotm #novel #audiobook #donghua #anime #fyp #fantasy #horror #mystery #manhua";

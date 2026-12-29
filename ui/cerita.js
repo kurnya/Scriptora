@@ -1,6 +1,162 @@
 // Tab Cerita: naskah per bab dan desain karakter.
 let naskahUntuk = '';
 const cerita = {sibuk: ''};
+// bab yang halaman detailnya terbuka; kosong = daftar bab
+let ceritaStem = '', gulirDaftar = 0;
+const volumeTerbuka = new Set();
+let pakaiKamus = false;
+
+function bukaKamus(buka) {
+  pakaiKamus = buka;
+  hentikanShort();
+  tampilCerita();
+  $('#isi').scrollTop = 0;
+}
+$('#bukakamus').onclick = $('#jeniscerita-kamus').onclick = () => bukaKamus(true);
+$('#balikkamus').onclick = () => bukaKamus(false);
+
+async function tampilKamus() {
+  const untuk = id;
+  $('#balikkamus').parentElement.hidden = !ceritaStem;
+  try {
+    const semua = await invoke('semua_tokoh', {id: untuk});
+    if (untuk !== id || !pakaiKamus) return;
+    $('#daftartokoh').replaceChildren(...(semua.length ? semua.map((t) => kartuTokoh(untuk, t))
+      : [el('p', {textContent: 'Belum ada karakter. Tambahkan di atas, atau buat cerita pertama.'})]));
+    saringTokoh();
+  } catch (e) { $('#pesankamus').textContent = String(e); }
+}
+
+$('#tambahtokoh').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await invoke('tambah_tokoh', {id, nama: $('#namatokoh').value});
+    tokohTerbuka.add(`${id}/${$('#namatokoh').value.trim()}`);
+    $('#namatokoh').value = $('#caritokoh').value = ''; $('#pesankamus').textContent = 'Karakter ditambahkan.';
+    await tampilKamus();
+  } catch (x) { $('#pesankamus').textContent = String(x); }
+};
+
+const tokohTerbuka = new Set();
+
+// semua kata harus ada di nama atau isian karakter itu
+function saringTokoh() {
+  const kata = $('#caritokoh').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const semua = [...$('#daftartokoh').querySelectorAll('details.karakter')];
+  for (const d of semua) {
+    const isi = [d.querySelector('summary b').textContent, ...[...d.querySelectorAll('input,textarea')].map((x) => x.value)].join(' ').toLowerCase();
+    d.hidden = !kata.every((k) => isi.includes(k));
+  }
+  const cocok = semua.filter((d) => !d.hidden).length;
+  $('#hasilcari').textContent = kata.length ? (cocok ? `${cocok} dari ${semua.length} karakter` : 'Tidak ada karakter yang cocok.') : '';
+}
+$('#caritokoh').oninput = saringTokoh;
+
+// satu karakter di daftar, detailnya muncul saat ditekan; setiap perubahan langsung disimpan
+function kartuTokoh(untuk, t) {
+  const arg = {id: untuk, jenis: 'tokoh', nama: t.nama};
+  const ket = el('small', {role: 'status'});
+  const coba = async (kerja) => { try { await kerja(); } catch (e) { ket.textContent = String(e); } };
+  const gambar = el('img', {alt: `Gambar ${t.nama}`, hidden: true});
+  const muat = async () => { gambar.src = urlBerkas(await invoke('gambar_aset', arg), 'image/png'); gambar.hidden = false; };
+  const ciri = el('textarea', {rows: 3, value: t.ciri || '', ariaLabel: `Ciri ${t.nama}`, placeholder: 'Ciri kepala: rambut, mata, topi'});
+  const suara = el('input', {value: t.suara || '', ariaLabel: `Suara ${t.nama}`});
+  const comboSuara = pilihSuara(suara);
+  const atribut = el('tbody', {});
+  const ringkas = el('small', {});
+  const tampilRingkas = () => { ringkas.textContent = [suara.value.trim() || 'Suara bawaan', `${atribut.children.length} atribut`].join(' · '); };
+  // disimpan tetap sebagai "jenis: rincian" per baris, seperti yang dibaca prompt
+  const simpan = () => coba(async () => {
+    const teks = [...atribut.children].map((b) => {
+      const [j, r] = [...b.querySelectorAll('input,textarea')].map((x) => x.value.replace(/\s+/g, ' ').trim());
+      return j && r ? `${j}: ${r}` : r;
+    }).filter(Boolean).join('\n');
+    await invoke('simpan_aset', {...arg, ciri: ciri.value, suara: suara.value.trim(), atribut: teks});
+    ket.textContent = 'Tersimpan.'; tampilRingkas();
+  });
+  const barisAtribut = (teks) => {
+    const i = teks.indexOf(':');
+    const jenis = el('input', {value: i < 0 ? '' : teks.slice(0, i).trim(), placeholder: 'jenis', ariaLabel: `Jenis atribut ${t.nama}`});
+    const rincian = el('textarea', {rows: 2, value: teks.slice(i + 1).trim(), placeholder: 'rincian, mis. hijau toska #2f7f78', ariaLabel: `Rincian atribut ${t.nama}`});
+    const warna = el('span', {});
+    const tampilWarna = () => warna.replaceChildren(...(rincian.value.match(/#[0-9a-f]{6}/gi) || []).map((p) => {
+      const w = el('span', {className: 'warna', title: p});
+      w.style.background = p;
+      return w;
+    }));
+    const baris = el('tr', {}, el('td', {}, jenis), el('td', {}, rincian, warna),
+      el('td', {}, el('button', {type: 'button', textContent: '×', ariaLabel: `Hapus atribut ${t.nama}`, onclick: () => { baris.remove(); simpan(); }})));
+    jenis.onchange = simpan;
+    rincian.onchange = () => { tampilWarna(); simpan(); };
+    tampilWarna();
+    return baris;
+  };
+  atribut.replaceChildren(...(t.atribut || '').split('\n').filter((b) => b.trim()).map(barisAtribut));
+  ciri.onchange = suara.onchange = simpan;
+  if (t.gambar) coba(muat);
+  // klik dua kali supaya tidak terhapus tak sengaja
+  const hapus = el('button', {type: 'button', className: 'hapus', textContent: 'Hapus', onclick: () => coba(async () => {
+    if (hapus.textContent === 'Hapus') { hapus.textContent = 'Yakin hapus?'; return; }
+    await invoke('hapus_tokoh', {id: untuk, nama: t.nama});
+    await tampilKamus();
+  })});
+  hapus.onblur = () => { hapus.textContent = 'Hapus'; };
+  tampilRingkas();
+  const isian = (label, isi) => el('div', {className: 'isian'}, el('span', {textContent: label}), isi);
+  const tabel = el('table', {},
+    el('thead', {}, el('tr', {}, ...['Jenis', 'Rincian', ''].map((textContent) => el('th', {textContent, scope: 'col'})))), atribut);
+  const d = el('details', {className: 'karakter', open: tokohTerbuka.has(`${untuk}/${t.nama}`)},
+    el('summary', {}, el('b', {textContent: t.nama}), ringkas),
+    el('div', {className: 'isikarakter'},
+      el('div', {className: 'duaisian'},
+        el('div', {}, isian('Suara', comboSuara), isian('Ciri kepala', ciri)),
+        el('div', {className: 'gambartokoh'}, gambar,
+          el('button', {type: 'button', textContent: 'Salin prompt', onclick: () => coba(async () => { await navigator.clipboard.writeText(GAMBAR.tokoh(t.nama, ciri.value)); ket.textContent = 'Prompt disalin.'; })}),
+          el('button', {type: 'button', textContent: 'Pilih gambar', onclick: () => coba(async () => { if (await invoke('pilih_gambar_aset', arg)) await muat(); })}))),
+      tabel,
+      el('div', {className: 'kakitokoh'},
+        el('button', {type: 'button', textContent: '+ Tambah atribut', onclick: () => { atribut.append(barisAtribut('')); tampilRingkas(); atribut.lastChild.querySelector('input').focus(); }}),
+        ket, hapus)));
+  d.ontoggle = () => { if (d.open) tokohTerbuka.add(`${untuk}/${t.nama}`); else tokohTerbuka.delete(`${untuk}/${t.nama}`); };
+  return d;
+}
+
+function bukaCerita(stem) {
+  if (!ceritaStem) gulirDaftar = $('#isi').scrollTop;
+  ceritaStem = stem; shortBab = ''; pakaiKamus = false;
+  tampilCerita();
+  $('#isi').scrollTop = stem ? 0 : gulirDaftar;
+}
+$('#balikcerita').onclick = () => bukaCerita('');
+
+// bab di luar volume (pengantar) tidak ikut didaftar, kecuali novelnya memang tidak punya volume
+function babCerita() {
+  const semua = [...bar.values()];
+  return semua.some((b) => b.vol) ? semua.filter((b) => b.vol) : semua;
+}
+
+async function tampilDaftarCerita() {
+  const untuk = id;
+  const [berkas, video] = await Promise.all(['daftar_cerita', 'daftar_short'].map((c) => invoke(c, {id: untuk}).catch(() => [])));
+  const ada = new Set(berkas), terbit = babTerbit(video);
+  if (untuk !== id || ceritaStem) return;
+  const grup = new Map();
+  for (const b of babCerita()) {
+    if (!grup.has(b.vol)) grup.set(b.vol, []);
+    grup.get(b.vol).push(b);
+  }
+  $('#pilihcerita').replaceChildren(...[...grup].map(([vol, isi]) => {
+    const kunci = `${untuk}/${vol}`, jadi = isi.filter((b) => ada.has(b.stem)).length;
+    const d = el('details', {className: 'kotak', open: grup.size === 1 || volumeTerbuka.has(kunci)},
+      el('summary', {}, vol || 'Bab', el('small', {textContent: `${jadi} dari ${isi.length} bab ada cerita`})),
+      // yang videonya sudah publish turun ke bawah; urutan selebihnya tetap
+      ...[...isi].sort((a, b) => terbit.has(a.stem) - terbit.has(b.stem)).map((b) => el('button', {className: 'baris', title: b.judul, onclick: () => bukaCerita(b.stem)},
+        el('span', {className: 'jd', textContent: b.judul}),
+        el('small', {textContent: cerita.sibuk === `${untuk}/${b.stem}` ? 'menulis…' : [ada.has(b.stem) && '✓ ada cerita', terbit.has(b.stem) && '✓ publish'].filter(Boolean).join(' · ')}))));
+    d.ontoggle = () => { if (d.open) volumeTerbuka.add(kunci); else volumeTerbuka.delete(kunci); };
+    return d;
+  }));
+}
 
 // teks tetap: sama di setiap bab supaya gambar dan animasinya konsisten
 const GAMBAR = {
@@ -20,7 +176,7 @@ const ATURAN = `ATURAN GAYA (wajib sama di setiap bab):
 - Gerak harus luwes: tangan dan kaki melengkung, ada napas halus, kedip, ancang-ancang sebelum bergerak, dan berhenti dengan lembut. Pergantian adegan halus.
 - Latar datar dan sederhana, lantai rata di bawah, dengan cahaya lembut dan gerak kecil (lampu berkelip, bulan berpendar). Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
 - Selalu ada pembuka sekitar 4 detik (judul novel dan judul bab di atas latar, belum ada narasi) dan penutup sesudah cerita: pertanyaan narator di adegan terakhir ditampilkan sebagai tulisan selama dibacakan, lalu sekitar 3 detik tulisan "Bersambung" dan ajakan mengikuti bab berikutnya. Jangan berakhir mendadak.
-- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (bagian-1, bagian-2, dst. diputar berurutan, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.
+- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diputar berurutan menurut nomornya, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.
 - Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.
 - Mulut bergerak hanya pada tokoh yang tertulis sedang berbicara; saat Narator bicara, mulut tokoh diam.
 - Kalau di percakapan ini sudah ada animasi bab sebelumnya, pakai ulang code karakter, gerakan, dan latarnya.
@@ -108,6 +264,9 @@ function susunSuara(adegan, gayaNarator) {
 }
 
 function tampilSuara(h) {
+  // nama unduhan di ekstensi: nomor chapter, atau nama berkas bab bila judulnya tanpa nomor
+  const nomor = bar.get(ceritaStem)?.judul.match(/^Chapter\s+(\d+)/i)?.[1];
+  const namaBab = nomor ? `Ch ${nomor}` : ceritaStem;
   const namaSuara = (siapa) => (siapa ? h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase())?.suara || '' : narator());
   const suara = (siapa) => `${siapa || 'Narator'} (${namaSuara(siapa) || 'suara bawaan'})`;
   const salin = (label, teks) => el('button', {textContent: label, onclick: async (e) => {
@@ -116,7 +275,7 @@ function tampilSuara(h) {
   // salinan ini dibaca ekstensi Chrome di folder "ekstensi"; suara kosong = biarkan bawaan AI Studio
   const bukaStudio = async (bagian) => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify({scriptora: 1, blok: bagian.map((b) => ({suara: namaSuara(b.siapa), gaya: b.gaya, teks: b.teks}))}));
+      await navigator.clipboard.writeText(JSON.stringify({scriptora: 1, nama: `${namaBab}/Bagian ${tampil.indexOf(bagian) + 1}`, blok: bagian.map((b) => ({suara: namaSuara(b.siapa), gaya: b.gaya, teks: b.teks}))}));
       await invoke('buka_studio');
       $('#pesanstudio').textContent = 'AI Studio dibuka. Kalau belum terisi sendiri, tekan "Isi dari Scriptora" di sana.';
     } catch (e) { $('#pesanstudio').textContent = String(e); }
@@ -197,15 +356,23 @@ $('#muatmodelcerita').onclick = async () => {
 
 async function tampilCerita() {
   if ($('#cerita').hidden) return;
+  $('#jeniscerita').hidden = Boolean(ceritaStem);
+  for (const [s, ya] of [['teks', !pakaiShort && !pakaiKamus], ['video', pakaiShort && !pakaiKamus], ['kamus', pakaiKamus]]) $(`#jeniscerita-${s}`).setAttribute('aria-pressed', ya);
+  $('#halamankamus').hidden = !pakaiKamus;
+  $('#short').hidden = !pakaiShort || pakaiKamus;
+  if (pakaiKamus) { $('#pilihcerita').hidden = $('#detailcerita').hidden = true; return tampilKamus(); }
+  if (pakaiShort) { $('#pilihcerita').hidden = $('#detailcerita').hidden = true; return muatShort(); }
+  $('#pilihcerita').hidden = Boolean(ceritaStem);
+  $('#detailcerita').hidden = !ceritaStem;
+  if (!ceritaStem) return tampilDaftarCerita();
   try { modelCerita = JSON.parse(ingat(kunciModel())) || []; } catch { modelCerita = []; }
   tampilModelCerita();
   if (!daftarDimuat) $('#muatmodelcerita').click();
-  const untuk = id, stem = aktif, kunci = `${untuk}/${stem}`;
-  $('#buatcerita').disabled = !stem || Boolean(cerita.sibuk);
+  const untuk = id, stem = ceritaStem, kunci = `${untuk}/${stem}`;
+  $('#buatcerita').disabled = Boolean(cerita.sibuk);
   // bab yang sama tetap tampil selagi dimuat ulang, kalau disembunyikan halaman melompat ke atas
   if (naskahUntuk !== kunci || cerita.sibuk === kunci) $('#hasilcerita').hidden = true;
   naskahUntuk = kunci;
-  if (!stem) { $('#pesancerita').textContent = 'Klik satu bab di daftar kiri.'; return; }
   const judul = bar.get(stem)?.judul || stem;
   if (cerita.sibuk === kunci) { $('#pesancerita').textContent = `Menulis cerita ${judul}… bisa beberapa menit. Anda boleh pindah tab.`; return; }
   try {
@@ -226,8 +393,7 @@ function isiCerita(untuk, h, judul) {
     el('p', {textContent: tanpaTag(a.narasi)}),
     el('small', {textContent: (a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join(' · ') || 'tanpa tokoh'}))));
   tampilSuara(h);
-  $('#daftartokoh').replaceChildren(...h.tokoh.map((t) => barisAset(untuk, 'tokoh', t, () => tampilSuara(h))));
-  $('#daftarlatar').replaceChildren(...h.latar.map((t) => barisAset(untuk, 'latar', t)));
+  $('#daftarlatar').replaceChildren(...h.latar.map((t) => barisLatar(untuk, t)));
   $('#salinanimasi').onclick = async () => {
     try {
       await navigator.clipboard.writeText(promptAnimasi(judul, h));
@@ -238,51 +404,26 @@ function isiCerita(untuk, h, judul) {
   $('#hasilcerita').hidden = false;
 }
 
-function barisAset(untuk, jenis, t, ubahSuara) {
+function barisLatar(untuk, t) {
   const ciri = el('textarea', {rows: 2, value: t.ciri, ariaLabel: `Ciri ${t.nama}`});
   const gambar = el('img', {alt: `Gambar ${t.nama}`, hidden: true});
   const ket = el('small', {role: 'status'});
-  const atribut = el('textarea', {rows: 5, value: t.atribut || '', placeholder: 'syal: hijau toska #2f7f78'});
-  const suara = el('input', {value: t.suara || '', ariaLabel: `Suara ${t.nama}`});
-  const comboSuara = pilihSuara(suara);
-  const arg = {id: untuk, jenis, nama: t.nama};
+  const arg = {id: untuk, jenis: 'latar', nama: t.nama};
   const muat = async () => {
     const url = urlBerkas(await invoke('gambar_aset', arg), 'image/png');
     gambar.src = url; gambar.hidden = false; t.gambar = true;
   };
   const coba = async (kerja) => { try { await kerja(); } catch (e) { ket.textContent = String(e); } };
-  const rincian = el('dl', {className: 'atribut'}), ringkas = el('small', {});
-  // isi kamus yang enak dibaca: jenis, rincian, dan contoh warnanya
-  const tampilIsi = () => {
-    const daftar = (t.atribut || '').split('\n').filter((b) => b.includes(':'));
-    ringkas.textContent = [t.suara, `${daftar.length} atribut`].filter(Boolean).join(' · ');
-    rincian.replaceChildren(...daftar.flatMap((b) => {
-      const i = b.indexOf(':');
-      const isi = b.slice(i + 1).trim().split(/(#[0-9a-f]{6})/i).map((p, n) => {
-        if (!(n % 2)) return p;
-        const warna = el('span', {className: 'warna', title: p});
-        warna.style.background = p;
-        return warna;
-      });
-      return [el('dt', {textContent: b.slice(0, i).trim()}), el('dd', {}, ...isi)];
-    }));
-  };
-  const simpanIsi = () => coba(async () => {
-    await invoke('simpan_aset', {...arg, ciri: ciri.value, suara: suara.value.trim(), atribut: atribut.value.trim()});
-    t.atribut = atribut.value.trim(); t.ciri = ciri.value; t.suara = suara.value.trim(); ket.textContent = 'Tersimpan.'; tampilIsi();
-    if (jenis === 'tokoh') ubahSuara();
+  ciri.onchange = () => coba(async () => {
+    await invoke('simpan_aset', {...arg, ciri: ciri.value, suara: t.suara || '', atribut: t.atribut || ''});
+    t.ciri = ciri.value; ket.textContent = 'Tersimpan.';
   });
-  ciri.onchange = suara.onchange = atribut.onchange = simpanIsi;
   if (t.gambar) coba(muat);
-  const tombol = el('p', {className: 'tombol'},
-      el('button', {textContent: 'Salin prompt', onclick: () => coba(async () => { await navigator.clipboard.writeText(GAMBAR[jenis](t.nama, ciri.value)); ket.textContent = 'Prompt disalin.'; })}),
-      el('button', {textContent: 'Pilih gambar', onclick: () => coba(async () => { if (await invoke('pilih_gambar_aset', arg)) await muat(); })}));
-  if (jenis !== 'tokoh') return el('div', {className: 'tokoh'}, el('b', {textContent: t.nama}), ciri, tombol, ket, gambar);
-  tampilIsi();
-  return el('details', {className: 'tokoh'}, el('summary', {}, el('b', {textContent: t.nama}), ringkas), rincian,
-    el('details', {className: 'ubah'}, el('summary', {textContent: 'Ubah'}),
-      el('label', {className: 'tegak'}, 'Ciri', ciri), el('label', {className: 'tegak'}, 'Atribut (satu per baris)', atribut),
-      el('div', {className: 'tegak'}, 'Suara', comboSuara), tombol, ket, gambar));
+  return el('div', {className: 'tokoh'}, el('b', {textContent: t.nama}), ciri,
+    el('p', {className: 'tombol'},
+      el('button', {textContent: 'Salin prompt', onclick: () => coba(async () => { await navigator.clipboard.writeText(GAMBAR.latar(t.nama, ciri.value)); ket.textContent = 'Prompt disalin.'; })}),
+      el('button', {textContent: 'Pilih gambar', onclick: () => coba(async () => { if (await invoke('pilih_gambar_aset', arg)) await muat(); })})),
+    ket, gambar);
 }
 
 const masukKamus = async () => {
@@ -296,14 +437,14 @@ const masukKamus = async () => {
 $('#masukkamus').onclick = masukKamus;
 
 $('#buatcerita').onclick = async () => {
-  const untuk = id, stem = aktif;
+  const untuk = id, stem = ceritaStem;
   cerita.sibuk = `${untuk}/${stem}`;
   tampilCerita();
   let galat = '';
   try { await invoke('buat_cerita', {id: untuk, stem, model: modelCerita}); } catch (e) { galat = String(e); catat(galat, 'deskripsi'); }
   cerita.sibuk = '';
   await tampilCerita();
-  if (galat && id === untuk && aktif === stem) $('#pesancerita').textContent = galat;
+  if (galat && id === untuk && ceritaStem === stem) $('#pesancerita').textContent = galat;
 };
 const salinTeks = async (s) => { try { await navigator.clipboard.writeText($(s).value); $('#pesancerita').textContent = 'Disalin.'; } catch (e) { $('#pesancerita').textContent = String(e); } };
 $('#salinadegan').onclick = () => salinTeks('#adegan');

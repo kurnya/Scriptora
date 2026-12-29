@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 const EPUB_NS: &str = "http://www.idpf.org/2007/ops";
+const NOMOR_DIV: usize = 1_000_000;
 
 #[derive(Debug, serde::Serialize)]
 pub struct Blok {
@@ -127,22 +128,29 @@ pub fn ekstrak(path: &Path, inggris: Option<&str>, dihapus: &[(usize, String)]) 
     let dok = urai(&s)?;
     let akar = dok.root_element();
     let body = akar.descendants().find(|n| n.tag_name().name() == "body").unwrap_or(akar);
-    let mut blok: Vec<(String, String)> = Vec::new();
+    // (tag, teks, nomor)
+    let mut blok: Vec<(String, String, usize)> = Vec::new();
     let mut suara: Vec<(String, String, usize)> = Vec::new();
 
-    fn jalan(n: Node, di_catatan: bool, blok: &mut Vec<(String, String)>, suara: &mut Vec<(String, String, usize)>) {
+    fn jalan(n: Node, di_catatan: bool, blok: &mut Vec<(String, String, usize)>, suara: &mut Vec<(String, String, usize)>) {
         let t = n.tag_name().name();
         if matches!(t, "head" | "figcaption" | "style" | "script") {
             return;
         }
         let di_catatan = di_catatan || matches!(n.attribute((EPUB_NS, "type")), Some("footnotes" | "footnote"));
-        if matches!(t, "h1" | "h2" | "p") {
+        // div tanpa paragraf di dalamnya diperlakukan sebagai paragraf
+        // shortcut: teks lepas di div yang juga berisi p tetap terlewat; tangani bila ada EPUB seperti itu
+        let div = t == "div" && !n.descendants().skip(1).any(|d| matches!(d.tag_name().name(), "h1" | "h2" | "p" | "div" | "figcaption" | "style" | "script"));
+        if div || matches!(t, "h1" | "h2" | "p") {
             let s = bersihkan(&semua_teks(n));
             if !pemisah(&s) {
-                blok.push((t.to_string(), s));
+                let tag = if div { "p" } else { t };
+                // nomor div terpisah, supaya catatan hapus lama (nomor h1/h2/p) tidak bergeser
+                let nomor = blok.iter().filter(|b| (b.2 >= NOMOR_DIV) == div).count() + if div { NOMOR_DIV } else { 0 };
+                blok.push((tag.to_string(), s, nomor));
                 let ucap = bersihkan(&tanpa_nomor(n));
                 if !di_catatan && !pemisah(&ucap) {
-                    suara.push((t.to_string(), ucap, blok.len() - 1));
+                    suara.push((tag.to_string(), ucap, nomor));
                 }
             }
             return;
@@ -160,20 +168,19 @@ pub fn ekstrak(path: &Path, inggris: Option<&str>, dihapus: &[(usize, String)]) 
     if let Some(asli) = inggris.filter(|a| !a.is_empty()) {
         let i = blok.iter().position(|b| b.0 == "h2").or_else(|| blok.iter().position(|b| b.0 == "h1"));
         if let Some(i) = i {
-            for x in suara.iter_mut().filter(|x| x.2 == i) {
+            for x in suara.iter_mut().filter(|x| x.2 == blok[i].2) {
                 x.1 = asli.to_string();
             }
             blok[i].1 = asli.to_string();
         }
     }
     // nomor dicocokkan dengan teksnya, jadi catatan lama tidak menghapus paragraf yang salah
-    let buang = |n: usize| dihapus.iter().any(|(d, t)| *d == n && blok.get(n).is_some_and(|b| &b.1 == t));
+    let buang = |n: usize| dihapus.iter().any(|(d, t)| *d == n && blok.iter().any(|b| b.2 == n && &b.1 == t));
     let suara = suara.iter().filter(|x| !buang(x.2)).map(|x| Blok { tag: x.0.clone(), teks: x.1.clone(), nomor: x.2 }).collect();
     let tampil: Vec<Blok> = blok
         .iter()
-        .enumerate()
-        .filter(|(n, _)| !buang(*n))
-        .map(|(n, b)| Blok { tag: b.0.clone(), teks: b.1.clone(), nomor: n })
+        .filter(|b| !buang(b.2))
+        .map(|b| Blok { tag: b.0.clone(), teks: b.1.clone(), nomor: b.2 })
         .collect();
     let judul = ["h2", "h1"]
         .iter()
@@ -193,4 +200,16 @@ pub fn ekstrak(path: &Path, inggris: Option<&str>, dihapus: &[(usize, String)]) 
         }
     }
     Ok(Bab { judul, blok: tampil, suara, gambar })
+}
+
+#[cfg(test)]
+#[test]
+fn div_dibaca_tanpa_menggeser_nomor() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("a.xhtml");
+    std::fs::write(&p, "<html><body><div><h2>Bab</h2><div>Dalam <span>div</span>.</div><p>Satu.</p><p>Dua.</p></div></body></html>").unwrap();
+    let bab = ekstrak(&p, None, &[(2, "Dua.".into())]).unwrap();
+    let tampil: Vec<_> = bab.blok.iter().map(|b| (b.teks.as_str(), b.nomor)).collect();
+    assert_eq!(tampil, [("Bab", 0), ("Dalam div.", NOMOR_DIV), ("Satu.", 1)]);
+    assert_eq!(bab.suara.len(), 3);
 }

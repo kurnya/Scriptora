@@ -55,6 +55,26 @@ fn gabung(dasar: &str, href: &str) -> String {
     bagian.join("/")
 }
 
+/// Gambar dinamai menurut jalur lengkapnya, supaya `bab1/a.jpg` dan `bab2/a.jpg` tidak saling timpa.
+fn nama_gambar(jalur: &str) -> String {
+    jalur.replace(['/', '\\', '%'], "_")
+}
+
+/// Arahkan src/href gambar di satu bab ke nama barunya.
+fn arahkan_gambar(s: &str, dok: &Document, jalur: &str) -> String {
+    let mut out = s.to_string();
+    let gambar: Vec<_> = dok
+        .descendants()
+        .filter(|n| matches!(n.tag_name().name(), "img" | "image"))
+        .filter_map(|n| n.attributes().find(|a| matches!(a.name(), "src" | "href")))
+        .collect();
+    // dari belakang, supaya posisi yang di depan tidak bergeser
+    for a in gambar.iter().rev() {
+        out.replace_range(a.range_value(), &lolos(&format!("../media/{}", nama_gambar(&gabung(jalur, a.value())))));
+    }
+    out
+}
+
 fn lolos(s: &str) -> String {
     html_escape::encode_double_quoted_attribute(s).into_owned()
 }
@@ -186,14 +206,15 @@ pub fn impor(epub: &Path, akar: &Path) -> Result<String, String> {
             continue;
         }
         let s = teks_xml(&mut z, jalur)?;
-        let ada_isi = urai(&s).map_err(|e| format!("{jalur}: {e}"))?.descendants().any(|n| {
-            matches!(n.tag_name().name(), "img" | "image") || (matches!(n.tag_name().name(), "h1" | "h2" | "p") && !teks_node(n).is_empty())
+        let bab = urai(&s).map_err(|e| format!("{jalur}: {e}"))?;
+        let ada_isi = bab.descendants().any(|n| {
+            matches!(n.tag_name().name(), "img" | "image") || (matches!(n.tag_name().name(), "h1" | "h2" | "p" | "div") && !teks_node(n).is_empty())
         });
         if !ada_isi {
             continue;
         }
         let nomor = format!("ch{:03}", stem.len() + 1);
-        fs::write(hasil.join(format!("{nomor}.xhtml")), s).map_err(g)?;
+        fs::write(hasil.join(format!("{nomor}.xhtml")), arahkan_gambar(&s, &bab, jalur)).map_err(g)?;
         stem.insert(jalur.clone(), nomor);
     }
     if stem.is_empty() {
@@ -201,10 +222,8 @@ pub fn impor(epub: &Path, akar: &Path) -> Result<String, String> {
     }
     for (jalur, jenis, _) in berkas.values() {
         if jenis.starts_with("image/") {
-            // hanya nama berkasnya yang dipakai, jadi jalur "../" di zip tidak bisa keluar folder
-            if let Some(n) = Path::new(jalur).file_name() {
-                fs::write(epub_en.join("media").join(n), isi(&mut z, jalur)?).map_err(g)?;
-            }
+            // pemisah folder diganti, jadi jalur "../" di zip tidak bisa keluar folder
+            fs::write(epub_en.join("media").join(nama_gambar(jalur)), isi(&mut z, jalur)?).map_err(g)?;
         }
     }
     let ol = tulis_ol(&daftar_isi, &stem, &mut Vec::new());
@@ -236,12 +255,13 @@ mod uji {
             <item id="n" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
             <item id="a" href="t/a%201.xhtml" media-type="application/xhtml+xml"/>
             <item id="k" href="t/kosong.xhtml" media-type="application/xhtml+xml"/>
-            <item id="g" href="img/x.png" media-type="image/png"/></manifest>
+            <item id="g" href="img/x.png" media-type="image/png"/><item id="h" href="t/x.png" media-type="image/png"/></manifest>
             <spine><itemref idref="n"/><itemref idref="k"/><itemref idref="a"/></spine></package>"#);
         tulis("O/nav.xhtml", r#"<html><body><nav><ol><li><span>Volume 1: Awal</span><ol><li><a href="t/a%201.xhtml#x">Chapter 1 - Mula</a></li></ol></li></ol></nav></body></html>"#);
-        tulis("O/t/a 1.xhtml", r#"<html><body><h2>Bab 1</h2><p>Halo&nbsp;dunia &amp; kamu.</p><img src="../img/x.png"/></body></html>"#);
+        tulis("O/t/a 1.xhtml", r#"<html><body><h2>Bab 1</h2><p>Halo&nbsp;dunia &amp; kamu.</p><img src="../img/x.png"/><img src="x.png"/></body></html>"#);
         tulis("O/t/kosong.xhtml", "<html><body><p> </p></body></html>");
         tulis("O/img/x.png", "png");
+        tulis("O/t/x.png", "lain");
         z.finish().unwrap();
 
         let akar = t.path().join("proyek");
@@ -253,7 +273,8 @@ mod uji {
         assert_eq!((bab[0].judul.as_str(), bab[0].vol.as_str()), ("Chapter 1 - Mula", "Volume 1: Awal"));
         let b = proyek::baca_bab(&dir, "ch001").unwrap();
         assert_eq!(b.blok[1].teks, "Halo dunia & kamu.");
-        assert_eq!(b.gambar.len(), 1);
+        let isi: Vec<_> = b.gambar.iter().map(|g| fs::read_to_string(g).unwrap()).collect();
+        assert_eq!(isi, ["png", "lain"]);
         assert!(impor(&p, &akar).unwrap_err().contains("sudah ada"));
         // hapus paragraf lalu pulihkan
         proyek::hapus_blok(&dir, "ch001", 1, Some(b.blok[1].teks.clone())).unwrap();

@@ -361,7 +361,7 @@ pub fn simpan_desk(app: AppHandle, id: String, no: u64, teks: String, tiktok: Op
 /// Halaman upload resmi, dibuka di browser bawaan. Berkasnya dipilih sendiri oleh pengguna.
 #[tauri::command(async)]
 pub fn buka_unggah(app: AppHandle, tiktok: bool) -> Result<(), String> {
-    let url = if tiktok { "https://www.tiktok.com/tiktokstudio/upload" } else { "https://www.youtube.com/upload" };
+    let url = if tiktok { "https://www.tiktok.com/tiktokstudio/upload#scriptora" } else { "https://www.youtube.com/upload#scriptora" };
     app.opener().open_url(url, None::<&str>).map_err(|e| format!("Browser tidak bisa dibuka: {e}"))
 }
 
@@ -429,17 +429,20 @@ pub fn tambah_short(app: AppHandle, id: String, stem: String) -> Result<Option<S
     let folder = dir(&app, &id)?;
     let judul = proyek::baca_bab(&folder, &stem)?.judul;
     let Some(f) = app.dialog().file().add_filter("Video", &["mp4"]).blocking_pick_file() else { return Ok(None) };
-    let asal = f.into_path().map_err(|e| e.to_string())?;
+    pindahkan_short(&folder, &f.into_path().map_err(|e| e.to_string())?, stem, judul).map(Some)
+}
+
+fn pindahkan_short(folder: &Path, asal: &Path, stem: String, judul: String) -> Result<String, String> {
     // memilih berkas yang sudah ada di folder proyek akan merusak entri lain saat aslinya dihapus
     if asal.canonicalize().map_err(|e| e.to_string())?.starts_with(folder.canonicalize().map_err(|e| e.to_string())?) {
         return Err("Video itu sudah ada di folder aplikasi.".into());
     }
-    let mut daftar = baca_short(&folder)?;
+    let mut daftar = baca_short(folder)?;
     let no = daftar.iter().filter_map(|c| c["no"].as_u64()).max().unwrap_or(0) + 1;
     // dipotong: nama ini dipakai dua kali di jalur (folder + berkas)
     let nama: String = asal.file_stem().ok_or("Berkas tidak dikenal.")?.to_string_lossy().chars().take(75).collect();
-    let file = proyek::jalur_short(&folder, &stem, &format!("{no:03} {}.mp4", nama.trim_end_matches(['.', ' '])));
-    let tujuan = berkas_video_short(&folder, &json!({ "file": file }));
+    let file = proyek::jalur_short(folder, &stem, &format!("{no:03} {}.mp4", nama.trim_end_matches(['.', ' '])));
+    let tujuan = berkas_video_short(folder, &json!({ "file": file }));
     fs::create_dir_all(tujuan.parent().unwrap()).map_err(|e| e.to_string())?;
     if tujuan.exists() {
         return Err(format!("Sudah ada berkas di {}. Pindahkan dulu berkas itu.", tujuan.display()));
@@ -447,11 +450,11 @@ pub fn tambah_short(app: AppHandle, id: String, stem: String) -> Result<Option<S
     // disalin dulu; aslinya baru dihapus setelah salinan dan catatannya tersimpan
     fs::copy(&asal, &tujuan).map_err(|e| format!("Video tidak bisa dipindahkan: {e}"))?;
     daftar.push(json!({ "no": no, "stem": stem, "judul": judul, "file": file }));
-    tulis_short(&folder, &daftar)?;
-    Ok(Some(match fs::remove_file(&asal) {
+    tulis_short(folder, &daftar)?;
+    Ok(match fs::remove_file(asal) {
         Ok(()) => "Video dipindahkan ke folder aplikasi.".into(),
         Err(e) => format!("Video ditambahkan, tetapi berkas asalnya belum terhapus ({e}): {}", asal.display()),
-    }))
+    })
 }
 
 #[tauri::command(async)]
@@ -477,6 +480,7 @@ pub fn buat_caption(app: AppHandle, id: String, no: u64) -> Result<Value, String
     let teks = b.suara.iter().filter(|x| x.tag == "p").map(|x| x.teks.as_str()).collect::<Vec<_>>().join("\n");
     let mut caption = cerita::baca_caption(&tanya_model(&app, &id, &s, &cerita::prompt_caption(&b.judul, &teks))?)?;
     deskripsi::tambah_tagar(&mut caption, &s);
+    masih_ada(&folder)?;
     // dibaca ulang: daftar bisa berubah selagi model bekerja
     let mut daftar = baca_short(&folder)?;
     daftar.iter_mut().find(|c| c["no"] == no).ok_or("Video itu tidak ada di daftar.")?["caption"] = caption.clone();
@@ -536,8 +540,15 @@ fn tanya_model(app: &AppHandle, id: &str, s: &Setelan, prompt: &str) -> Result<S
 fn baca_json<T: serde::de::DeserializeOwned + Default>(p: &Path) -> Result<T, String> {
     match fs::read(p) {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{} rusak: {e}", p.display())),
-        Err(_) => Ok(T::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        // jangan dianggap kosong: penyimpanan berikutnya akan menimpa isi lama
+        Err(e) => Err(format!("{} tidak terbaca: {e}", p.display())),
     }
+}
+
+/// Proyek bisa dihapus selagi model bekerja; menulis hasilnya akan menghidupkan lagi foldernya.
+fn masih_ada(folder: &Path) -> Result<(), String> {
+    if folder.join("proyek.json").is_file() { Ok(()) } else { Err("Proyek sudah dihapus; hasilnya tidak disimpan.".into()) }
 }
 
 /// Folder cerita proyek; nama bab tidak boleh keluar dari folder itu.
@@ -578,6 +589,13 @@ fn aset_bab(folder: &Path, jenis: &str, dipakai: &[Tokoh]) -> Result<Vec<Value>,
         .collect()
 }
 
+/// Nama berkas di folder cerita; yang cocok dengan stem bab berarti ceritanya sudah ada.
+#[tauri::command(async)]
+pub fn daftar_cerita(app: AppHandle, id: String) -> Result<Vec<String>, String> {
+    Ok(fs::read_dir(dir(&app, &id)?.join("cerita")).into_iter().flatten().flatten()
+        .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(String::from)).collect())
+}
+
 #[tauri::command(async)]
 pub fn info_cerita(app: AppHandle, id: String, stem: String) -> Result<Value, String> {
     let folder = dir(&app, &id)?;
@@ -587,6 +605,34 @@ pub fn info_cerita(app: AppHandle, id: String, stem: String) -> Result<Value, St
     }
     let n: cerita::Cerita = baca_json(&p)?;
     Ok(json!({ "tokoh": aset_bab(&folder, "tokoh", &n.tokoh)?, "latar": aset_bab(&folder, "latar", &n.latar)?, "gaya": n.gaya, "adegan": n.adegan }))
+}
+
+/// Seluruh tokoh proyek, untuk halaman Kamus karakter.
+#[tauri::command(async)]
+pub fn semua_tokoh(app: AppHandle, id: String) -> Result<Value, String> {
+    let folder = dir(&app, &id)?;
+    let semua: Vec<Tokoh> = baca_json(&aset(&folder, "tokoh")?.0)?;
+    Ok(json!(aset_bab(&folder, "tokoh", &semua)?))
+}
+
+#[tauri::command(async)]
+pub fn tambah_tokoh(app: AppHandle, id: String, nama: String) -> Result<(), String> {
+    let berkas = aset(&dir(&app, &id)?, "tokoh")?.0;
+    let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
+    if !cerita::tambah_tokoh(&mut semua, &nama) {
+        return Err("Nama kosong atau tokoh itu sudah ada.".into());
+    }
+    fs::create_dir_all(berkas.parent().unwrap()).map_err(|e| e.to_string())?;
+    simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)
+}
+
+/// Hanya keluar dari kamus; gambar dan naskah bab dibiarkan.
+#[tauri::command(async)]
+pub fn hapus_tokoh(app: AppHandle, id: String, nama: String) -> Result<(), String> {
+    let berkas = aset(&dir(&app, &id)?, "tokoh")?.0;
+    let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
+    semua.retain(|t| t.nama != nama);
+    simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)
 }
 
 #[tauri::command(async)]
@@ -605,6 +651,7 @@ pub fn buat_cerita(app: AppHandle, id: String, stem: String, model: Vec<String>)
     let (tokoh, latar) = (aset(&folder, "tokoh")?.0, aset(&folder, "latar")?.0);
     let prompt = cerita::susun_prompt(&b.judul, &teks, &baca_json::<Vec<Tokoh>>(&tokoh)?, &baca_json::<Vec<Tokoh>>(&latar)?);
     let naskah = cerita::baca(&tanya_model(&app, &id, &s, &prompt)?)?;
+    masih_ada(&folder)?;
     // dibaca ulang: ciri bisa disunting selagi model bekerja
     for (berkas, baru) in [(tokoh, &naskah.tokoh), (latar, &naskah.latar)] {
         let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
@@ -805,6 +852,26 @@ fn baris_penting(galat: &[String]) -> Vec<&String> {
         [": error", ": fatal error", "cmake error", "error:"].iter().any(|k| l.contains(k))
     });
     atas.take(30).chain(&galat[ujung..]).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn short_dipindah_dan_berkas_rusak_tidak_ditimpa() {
+    let t = tempfile::tempdir().unwrap();
+    let (folder, asal) = (t.path().join("p"), t.path().join("a.mp4"));
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(&asal, "video").unwrap();
+    pindahkan_short(&folder, &asal, "ch001".into(), "Bab".into()).unwrap();
+    let c = &baca_short(&folder).unwrap()[0];
+    assert!(!asal.exists() && fs::read_to_string(berkas_video_short(&folder, c)).unwrap() == "video");
+    assert!(pindahkan_short(&folder, &berkas_video_short(&folder, c), "ch001".into(), "Bab".into()).is_err());
+    // daftar tidak terbaca: galat, dan video asli tetap di tempatnya
+    let daftar = folder_short(&folder).join("short.json");
+    fs::remove_file(&daftar).unwrap();
+    fs::create_dir(&daftar).unwrap();
+    fs::write(&asal, "video").unwrap();
+    assert!(pindahkan_short(&folder, &asal, "ch001".into(), "Bab".into()).is_err() && asal.is_file());
+    assert!(masih_ada(&folder).is_err());
 }
 
 #[cfg(test)]

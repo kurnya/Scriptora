@@ -1,9 +1,46 @@
 {
   "manifest_version": 3,
   "name": "Scriptora untuk AI Studio",
-  "version": "1.0",
-  "description": "Mengisi blok, suara, dan style AI Studio dari bagian yang disalin di Scriptora. Tombol Run tetap ditekan sendiri.",
-  "icons": {"32": "32x32.png", "128": "128x128.png"},
-  "permissions": ["clipboardRead"],
-  "content_scripts": [{ "matches": ["https://aistudio.google.com/*"], "js": ["isi.js"], "run_at": "document_start" }]
+  "version": "1.10",
+  "description": "Mengisi AI Studio, menamai unduhan suara, dan mengisi halaman upload YouTube/TikTok dari Scriptora. Run dan Posting tetap ditekan sendiri.",
+  "icons": {
+    "32": "32x32.png",
+    "128": "128x128.png"
+  },
+  "permissions": [
+    "clipboardRead",
+    "downloads",
+    "storage",
+    "debugger"
+  ],
+  "host_permissions": [
+    "https://aistudio.google.com/*",
+    "https://studio.youtube.com/*",
+    "https://www.tiktok.com/*"
+  ],
+  "background": {
+    "service_worker": "latar.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://aistudio.google.com/*"
+      ],
+      "js": [
+        "isi.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://studio.youtube.com/*",
+        "https://www.tiktok.com/tiktokstudio/upload*",
+        "https://www.tiktok.com/upload*"
+      ],
+      "js": [
+        "unggah.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
 }

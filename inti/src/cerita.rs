@@ -5,13 +5,27 @@ use serde::{Deserialize, Serialize};
 pub const GERAKAN: &str = "diam, bicara, kaget, menoleh, menunjuk, berpikir, berjalan, duduk";
 pub const EKSPRESI: &str = "biasa, senang, kaget, sedih";
 
+// suara Gemini TTS di AI Studio beserta sifatnya, supaya model memilih sesuai gender dan watak tokoh
+const SUARA_PRIA: &str = "Achird (friendly), Algenib (gravelly), Algieba (smooth), Alnilam (firm), Charon (informative), \
+    Enceladus (breathy), Fenrir (excitable), Iapetus (clear), Orus (firm), Puck (upbeat), Rasalgethi (informative), \
+    Sadachbia (lively), Sadaltager (knowledgeable), Schedar (even), Umbriel (easy-going), Zubenelgenubi (casual)";
+const SUARA_WANITA: &str = "Achernar (soft), Aoede (breezy), Autonoe (bright), Callirrhoe (easy-going), Despina (smooth), \
+    Erinome (clear), Gacrux (mature), Kore (firm), Laomedeia (upbeat), Leda (youthful), Pulcherrima (forward), \
+    Sulafat (warm), Vindemiatrix (gentle), Zephyr (bright)";
+
+/// Nama suara dengan ejaan resmi; `None` kalau model mengarang nama.
+fn suara_sah(nama: &str) -> Option<&'static str> {
+    SUARA_PRIA.split(',').chain(SUARA_WANITA.split(',')).filter_map(|s| s.split_whitespace().next())
+        .find(|s| s.eq_ignore_ascii_case(nama.trim()))
+}
+
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(default)]
 pub struct Tokoh {
     pub nama: String,
     /// Ciri kepala tokoh atau isi tempat, bahan prompt gambar. Latar memakai bentuk yang sama.
     pub ciri: String,
-    /// Nama suara AI Studio untuk tokoh ini; diisi pengguna, bukan model.
+    /// Nama suara AI Studio untuk tokoh ini. Kalau kosong diisi saran model; pilihan pengguna tidak ditimpa.
     pub suara: String,
     /// Kamus karakter: satu atribut per baris, "jenis: rincian" (rambut, syal, topi, jas, barang, ...).
     #[serde(deserialize_with = "baris_atribut")]
@@ -119,6 +133,8 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
     let dikenal = lama.iter()
         .map(|t| if t.atribut.trim().is_empty() { t.nama.clone() } else { format!("{} [{}]", t.nama, t.atribut.trim().replace('\n', "; ")) })
         .collect::<Vec<_>>().join(", ");
+    let terpakai = lama.iter().filter(|t| !t.suara.is_empty()).map(|t| format!("{} = {}", t.nama, t.suara))
+        .collect::<Vec<_>>().join(", ");
     let tempat = tempat.iter().map(|t| format!("{} ({})", t.nama, t.ciri)).collect::<Vec<_>>().join("; ");
     format!("Adaptasi satu bab novel ini menjadi naskah video pendek dalam bahasa Indonesia, diceritakan oleh narator \
              dari sudut pandang orang ketiga, dengan kalimatmu sendiri: \
@@ -132,6 +148,9 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              dan gerakan dari: {GERAKAN}.\n\
              Di daftar tokoh, tulis ciri kepala tiap tokoh (bentuk dan warna rambut, mata, topi, kacamata, kumis) sesuai teks. \
              Pakai nama yang sama persis untuk tokoh yang sudah dikenal (dalam kurung siku = kamus atributnya): {dikenal}\n\
+             Di \"suara\" tiap tokoh sarankan satu suara yang cocok dengan gender, usia, dan wataknya. \
+             Suara pria: {SUARA_PRIA}. Suara wanita: {SUARA_WANITA}. Jangan pakai Charon (suara narator). \
+             Usahakan tiap tokoh berbeda; suara yang sudah dipakai: {terpakai}\n\
              Di \"atribut\" tiap tokoh tulis satu teks berisi rambut, pakaian, aksesori, dan barang yang dipakainya di bab ini, \
              bentuknya \"jenis: rincian\" dipisah titik koma (contoh jenis: rambut, mata, syal, topi, jas, barang jam saku). \
              Untuk tokoh yang sudah dikenal, tulis HANYA atribut baru yang belum ada di kamusnya; kalau tidak ada, kosongkan.\n\
@@ -147,7 +166,7 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              ucapannya saja, tanpa tanda kutip. Utamakan tokoh utama; tokoh lain hanya kalau ucapannya penting. \
              Untuk ucapan tokoh, isi \"gaya\" adegan itu dengan arahan singkat berbahasa Inggris.\n\
              Balas HANYA JSON tanpa format markdown, bentuknya: \
-             {{\"gaya\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\",\"atribut\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
+             {{\"gaya\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\",\"suara\":\"\",\"atribut\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
              ### {judul}\n{teks}")
 }
 
@@ -181,8 +200,21 @@ pub fn gabung(lama: &mut Vec<Tokoh>, baru: &[Tokoh]) {
             lama.push(Tokoh { nama: nama.into(), ciri: t.ciri.clone(), ..Default::default() });
             lama.len() - 1
         });
+        if let Some(s) = suara_sah(&t.suara).filter(|_| lama[i].suara.is_empty()) {
+            lama[i].suara = s.into();
+        }
         gabung_atribut(&mut lama[i].atribut, &t.atribut);
     }
+}
+
+/// Tambah tokoh dari tabel kamus. Nama kosong atau sudah ada ditolak (huruf besar-kecil dianggap sama).
+pub fn tambah_tokoh(semua: &mut Vec<Tokoh>, nama: &str) -> bool {
+    let nama = nama.trim();
+    if nama.is_empty() || semua.iter().any(|t| t.nama.trim().eq_ignore_ascii_case(nama)) {
+        return false;
+    }
+    semua.push(Tokoh { nama: nama.into(), ..Default::default() });
+    true
 }
 
 /// Caption video pendek untuk tiga platform.
@@ -247,6 +279,15 @@ mod uji {
     }
 
     #[test]
+    fn saran_suara() {
+        let tokoh = |nama: &str, suara: &str| Tokoh { nama: nama.into(), suara: suara.into(), ..Default::default() };
+        let mut lama = vec![tokoh("Klein", "Puck"), tokoh("Melissa", "")];
+        gabung(&mut lama, &[tokoh("Klein", "Orus"), tokoh("Melissa", "leda"), tokoh("Benson", "Suara Karangan")]);
+        assert_eq!(lama.iter().map(|t| t.suara.as_str()).collect::<Vec<_>>(), ["Puck", "Leda", ""]);
+        assert!(susun_prompt("b", "t", &lama, &[]).contains("Klein = Puck, Melissa = Leda"));
+    }
+
+    #[test]
     fn baca_dan_gabung() {
         let c = baca("```json\n{\"tokoh\":[{\"nama\":\"Klein\",\"ciri\":\"baru\"},{\"nama\":\"Melissa\"}],\"adegan\":[{\"narasi\":\"Halo\",\"latar\":\"kamar\"}]}\n```").unwrap();
         let mut lama = vec![Tokoh { nama: "klein".into(), ciri: "suntinganku".into(), suara: "Puck".into(), ..Default::default() }];
@@ -256,5 +297,14 @@ mod uji {
         assert_eq!((c.latar.len(), c.latar[0].nama.as_str()), (1, "kamar"));
         let p = susun_prompt("Bab 1", "isi", &lama, &c.latar);
         assert!(p.contains("klein, Melissa") && p.contains("kamar ()"));
+    }
+
+    #[test]
+    fn tokoh_baru() {
+        let mut k = Vec::new();
+        assert!(tambah_tokoh(&mut k, " Klein "));
+        assert!(!tambah_tokoh(&mut k, "klein"));
+        assert!(!tambah_tokoh(&mut k, "  "));
+        assert_eq!((k.len(), k[0].nama.as_str()), (1, "Klein"));
     }
 }

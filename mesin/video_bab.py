@@ -30,7 +30,7 @@ LATAR, TINTA, REDUP = "#f6f3ec", "#2b302d", "#7a7f78"
 UKURAN, TINGGI_BARIS, SELA = 48, 78, 44
 # tanpa jendela, dan ffmpeg mengalah pada program lain
 TANPA_JENDELA = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
-FOLDER_MODEL = [Path(__file__).resolve().parent / "model", Path(r"D:\App\wemeet.bot\data\models")]
+FOLDER_MODEL = [Path(__file__).resolve().parent / "model"]
 BAWAAN = {"latar": LATAR, "tinta": TINTA, "redup": REDUP, "fon": "", "nama_tanda": "", "latar_gambar": ""}
 FON = ""  # berkas fon pilihan; kosong = Georgia
 MASKOT = Path(__file__).resolve().parent / "watermark.png"
@@ -628,6 +628,7 @@ def kenali_semua(antre, lokal, awan, dibatalkan, log, selesai, paralel=True):
     Groq yang gagal mengembalikan babnya ke antrean dan berhenti; sisanya dikerjakan lokal.
     """
     antre = collections.deque(antre)
+    galat_lokal, awan_gagal = [], []
 
     def kerjakan(kenal, nama, tugas):
         judul, mp3, simpan = tugas
@@ -644,6 +645,7 @@ def kenali_semua(antre, lokal, awan, dibatalkan, log, selesai, paralel=True):
                 kerjakan(awan, "Groq", tugas)
             except Exception as exc:  # apa pun sebabnya, lokal masih bisa mengerjakannya
                 antre.appendleft(tugas)
+                awan_gagal.append(exc)
                 log(f"Groq berhenti ({exc}). Sisanya dikerjakan lokal.")
                 return
             try:
@@ -657,7 +659,15 @@ def kenali_semua(antre, lokal, awan, dibatalkan, log, selesai, paralel=True):
                 tugas = antre.popleft()
             except IndexError:
                 return
-            kerjakan(lokal, "lokal", tugas)
+            try:
+                kerjakan(lokal, "lokal", tugas)
+            except Exception as exc:
+                if not awan:
+                    raise
+                antre.appendleft(tugas)  # mungkin Groq masih sanggup
+                galat_lokal.append(exc)
+                log(f"Whisper lokal berhenti ({exc}).")
+                return
 
     utas = None
     if awan and antre:  # Groq diberi bab pertama, jadi satu bab saja tidak jatuh ke lokal
@@ -669,7 +679,12 @@ def kenali_semua(antre, lokal, awan, dibatalkan, log, selesai, paralel=True):
     pekerja_lokal()
     if utas:
         utas.join()
-        pekerja_lokal()  # bab yang dikembalikan Groq setelah antrean lokal habis
+        if not galat_lokal:
+            pekerja_lokal()  # bab yang dikembalikan Groq setelah antrean lokal habis
+    if galat_lokal and antre and not awan_gagal and not dibatalkan():
+        pekerja_awan(antre.popleft())  # Groq sudah selesai duluan: sisanya diberikan lagi
+    if galat_lokal and antre and not dibatalkan():
+        raise galat_lokal[0]
 
 
 def _kata(teks):
