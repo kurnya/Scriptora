@@ -257,6 +257,7 @@ pub fn buat_mp3(app: AppHandle, tugas: State<Tugas>, id: String, stems: Vec<Stri
         let mut sesi = Sesi::baru(kunci, model, cfg.nama_kunci.clone(), kuota, &batal, &log);
         let n = stems.len();
         let (mut dibuat, mut dilewati, mut gagal) = (0, 0, 0);
+        let mut berhenti: Option<String> = None; // alasan proses dihentikan sebelum semua bab dikerjakan
         for (i, stem) in stems.into_iter().enumerate() {
             let kirim = |status| {
                 let _ = app.emit("suara", Maju { id: id.clone(), stem: stem.clone(), status, i: i + 1, n });
@@ -287,6 +288,8 @@ pub fn buat_mp3(app: AppHandle, tugas: State<Tugas>, id: String, stems: Vec<Stri
                     kirim("gagal");
                     // kuota habis atau key bermasalah: bab berikutnya pasti gagal juga
                     if cfg.suara.starts_with("gemini:") && (e.contains("Kuota") || e.contains("API key") || e.contains("dikecualikan")) {
+                        log(format!("Proses dibatalkan: {e}"));
+                        berhenti = Some(e);
                         break;
                     }
                 }
@@ -295,7 +298,7 @@ pub fn buat_mp3(app: AppHandle, tugas: State<Tugas>, id: String, stems: Vec<Stri
         let akhir = if batal.load(Ordering::SeqCst) { "Dibatalkan. " } else { "" };
         log(format!("{akhir}Selesai: {dibuat} dibuat, {dilewati} dilewati (sudah ada), {gagal} gagal."));
         jalan.store(false, Ordering::SeqCst);
-        let _ = app.emit("suara-selesai", ());
+        let _ = app.emit("suara-selesai", berhenti);
     });
     Ok(())
 }

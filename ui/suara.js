@@ -147,4 +147,7 @@ listen('suara', (e) => {
     b.tombol.querySelector('small').textContent = m.status === 'proses' ? 'membuat…' : 'gagal';
   }
 });
-listen('suara-selesai', () => { aturSibuk(false); pesan('Selesai. Rinciannya ada di Log.'); muatSuara(false).then(() => pesan('Selesai. Rinciannya ada di Log.')); });
+listen('suara-selesai', (e) => {
+  const akhir = e.payload ? `Proses dibatalkan. ${e.payload}` : 'Selesai. Rinciannya ada di Log.';
+  aturSibuk(false); pesan(akhir); muatSuara(false).then(() => pesan(akhir));
+});

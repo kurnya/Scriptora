@@ -22,6 +22,8 @@ pub enum Gagal {
     Kuota(String),
     Kunci(String),
     Model(String),
+    /// Teksnya sendiri ditolak filter konten Google: key atau model lain tidak dicoba.
+    Isi(String),
     /// Server sibuk atau jaringan putus: model lain masih layak dicoba.
     Sibuk(String),
     Batal,
@@ -121,7 +123,9 @@ pub fn potong_teks(teks: &str, pas: usize, maks: usize) -> Vec<String> {
 
 fn pesan_http(status: u16, isi: &serde_json::Value) -> String {
     let e = if isi.is_array() { &isi[0] } else { isi };
-    format!("HTTP {status}: {}", e["error"]["message"].as_str().unwrap_or("tanpa keterangan"))
+    // batas harian sering hanya disebut di rincian (quotaId "...PerDay..."), bukan di pesannya
+    let harian = if status == 429 && e["error"]["details"].to_string().contains("PerDay") { " (per day)" } else { "" };
+    format!("HTTP {status}: {}{harian}", e["error"]["message"].as_str().unwrap_or("tanpa keterangan"))
 }
 
 pub fn golongkan(status: u16, pesan: String) -> Gagal {
@@ -129,6 +133,7 @@ pub fn golongkan(status: u16, pesan: String) -> Gagal {
         429 => Gagal::Kuota(pesan),
         401 | 403 => Gagal::Kunci(pesan),
         400 if pesan.to_lowercase().contains("api key") => Gagal::Kunci(pesan),
+        400 if ["input blocked", "prohibited use", "sensitive words"].iter().any(|x| pesan.to_lowercase().contains(x)) => Gagal::Isi(pesan),
         400 | 404 => Gagal::Model(pesan),
         _ => Gagal::Sibuk(pesan),
     }
@@ -278,7 +283,7 @@ impl<'a> Sesi<'a> {
                     let sampai = catatan.get(&format!("{}|{m}", sidik_kunci(&self.kunci[i]))).copied().unwrap_or(0.0);
                     if sampai > kini() {
                         pulih.push(sampai);
-                    } else if !self.lewati.contains_key(&(i, m.clone())) && self.batas.get(&(i, m.clone())).map_or(0, |b| b.0) < 3 {
+                    } else if !self.lewati.contains_key(&(i, m.clone())) && self.batas.get(&(i, m.clone())).map_or(0, |b| b.0) < 2 {
                         calon.push((i, m.clone()));
                     }
                 }
@@ -312,6 +317,8 @@ impl<'a> Sesi<'a> {
                     return Ok(pcm);
                 }
                 Err(Gagal::Batal) => return Err(DIBATALKAN.into()),
+                // jangan dicatat di `lewati`: bab berikutnya tetap memakai model ini
+                Err(Gagal::Isi(p)) => return Err(format!("Teks ditolak filter konten Google. Untuk bab ini pakai suara Edge, atau ubah kalimatnya. ({p})")),
                 Err(Gagal::Kuota(p)) => match limit_harian(&p) {
                     Some(d) => {
                         catat_kuota(&self.berkas_kuota, &format!("{}|{m}", sidik_kunci(&self.kunci[i])), kini() + d);
@@ -438,6 +445,36 @@ mod uji {
         assert_eq!(baca_kuota(&d.path().join("kuota.json")).len(), 1);
         let r = s.bergantian(&mut |_, _| Err(Gagal::Kunci("HTTP 403".into())));
         assert!(r.unwrap_err().contains("ditolak"));
+    }
+
+    #[test]
+    fn berhenti_kalau_semua_habis() {
+        let d = tempfile::tempdir().unwrap();
+        let batal = AtomicBool::new(false);
+        let diam = |_: String| {};
+        let mut s = Sesi::baru(vec!["a".into(), "b".into()], vec![MODEL[0].into()], HashMap::new(), d.path().join("kuota.json"), &batal, &diam);
+        s.jeda_dasar = 0.0;
+        // batas sesaat: tiap key dicoba sekali lagi setelah jeda, lalu menyerah
+        let mut n = 0;
+        let r = s.bergantian(&mut |_, _| { n += 1; Err(Gagal::Kuota("slow down".into())) });
+        assert!(r.unwrap_err().contains("Kuota") && n == 4, "{n}");
+        let isi = serde_json::json!({"error": {"message": "quota", "details": [{"violations": [{"quotaId": "RequestsPerDayPerModel"}]}]}});
+        assert!(limit_harian(&pesan_http(429, &isi)).is_some());
+    }
+
+    #[test]
+    fn teks_ditolak_tidak_merusak_bab_berikutnya() {
+        let d = tempfile::tempdir().unwrap();
+        let batal = AtomicBool::new(false);
+        let diam = |_: String| {};
+        let mut s = Sesi::baru(vec!["a".into(), "b".into()], vec![MODEL[0].into()], HashMap::new(), d.path().join("kuota.json"), &batal, &diam);
+        let mut n = 0;
+        let r = s.bergantian(&mut |_, _| {
+            n += 1;
+            Err(golongkan(400, "HTTP 400: Input blocked: The prompt contains sensitive words".into()))
+        });
+        assert!(r.unwrap_err().contains("filter konten") && n == 1);
+        assert_eq!(s.bergantian(&mut |_, _| Ok(vec![1])).unwrap(), [1]);
     }
 
     #[test]

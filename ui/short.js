@@ -8,10 +8,10 @@ const terbitShort = (v) => PLATFORM.every(([k]) => v.unggah?.[k]);
 const babTerbit = (daftar) => new Set(daftar.map((v) => v.stem).filter((s) => daftar.every((v) => v.stem !== s || terbitShort(v))));
 // status caption per video, di luar kartu supaya tidak hilang saat daftar digambar ulang
 const statusCaption = {};
-const hentikanShort = () => document.querySelectorAll('#kartushort video').forEach((v) => v.pause());
+const hentikanShort = () => document.querySelectorAll('#kartushort video, #videobab video, #videorender').forEach((v) => v.pause());
 
 function pilihJenis(short) {
-  pakaiShort = short; shortBab = ''; pakaiKamus = false;
+  pakaiShort = short; shortBab = ''; halamanCerita = '';
   hentikanShort();
   $('#pesanshort').textContent = '';
   tampilCerita();

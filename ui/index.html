@@ -201,10 +201,6 @@
             <form id="tambahtokoh" class="tombol"><input id="namatokoh" placeholder="Nama karakter baru" aria-label="Nama karakter baru" autocomplete="off"><button>Tambah karakter</button></form>
             <small id="pesankamus" role="status"></small>
             <div id="daftartokoh"></div>
-            <details id="tempeljson"><summary>Tempel JSON dari Claude (opsional)</summary>
-              <textarea id="tempelkamus" rows="3" aria-label="JSON kamus" placeholder='{"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian dan kode warna"]}]}'></textarea>
-              <p class="tombol"><button id="masukkamus">Masukkan ke kamus</button></p>
-            </details>
           </div>
         </div>
         <div id="pilihcerita"></div>
@@ -214,29 +210,29 @@
           <div id="kartushort"></div>
         </div>
         <div id="detailcerita" hidden>
-        <p class="balik"><button id="balikcerita">‹ Daftar bab</button></p>
-        <div class="aksi"><button class="utama" id="buatcerita" disabled>Buat cerita</button><button id="bukakamus">Kamus karakter</button><span id="pesancerita" role="status"></span></div>
-        <div class="kotak">
-          <h2>Model teks</h2>
+        <div class="aksi kepalabab"><span class="balik"><button id="balikcerita">‹ Daftar bab</button></span><span id="pesancerita" role="status"></span><button id="bukakamus">Kamus karakter</button><button class="utama" id="buatcerita" disabled>Buat cerita</button></div>
+        <details class="kotak lipat">
+          <summary><h2>Model teks</h2></summary>
           <p><small>Dicoba dari nomor 1. Kalau kuotanya habis atau gagal dihubungi, pindah ke nomor berikutnya.</small></p>
           <ol id="urutancerita" class="urutan"></ol>
           <p class="tombol"><select id="modelcerita" aria-label="Tambah model untuk cerita"><option value="">+ Tambah model…</option></select><button id="muatmodelcerita">Muat daftar</button></p>
           <p><small id="ketmodelcerita" role="status"></small></p>
-        </div>
+        </details>
         <div id="hasilcerita" hidden>
           <div id="naskahcerita">
           <div class="kotak">
             <h2>Suara <small id="katanarasi"></small></h2>
+            <details class="bantuan"><summary>Cara pakai</summary>
             <p><small>Tiap bagian = satu kali <b>Run</b> di AI Studio. Tambah blok sebanyak di daftar (pembicaranya bergantian sendiri), atur suara Speaker 1 dan 2 seperti judul bagian, lalu tempel teks dan gayanya. Unduh tiap hasil; ekstensi menyimpannya otomatis (folder Ch …, berkas Bagian …). Tanpa ekstensi, beri nama sendiri menurut urutan bagiannya.</small></p>
             <p><small>Tombol <b>AI Studio</b> membawa satu bagian ke AI Studio (perlu ekstensi Chrome Scriptora). Tombol Run tetap Anda yang tekan.</small></p>
+            </details>
             <p><small id="pesanstudio" role="status"></small></p>
             <div id="bagiansuara"></div>
           </div>
           <div class="kotak">
-            <h2>Naskah adegan <small>untuk dianimasikan</small></h2>
+            <div class="judulkartu"><h2>Naskah adegan <small>untuk dianimasikan</small></h2><button id="salinadegan">Salin naskah</button></div>
             <ol id="daftaradegan"></ol>
             <textarea id="adegan" hidden readonly aria-label="Naskah adegan"></textarea>
-            <p class="tombol"><button id="salinadegan">Salin naskah adegan</button></p>
           </div>
           <div class="kotak">
             <h2>Latar <small>dipakai ulang di bab lain</small></h2>
@@ -245,10 +241,35 @@
           <div class="kotak">
             <h2>Prompt animasi</h2>
             <p><small>Tempel di Claude, lalu lampirkan berkas suara narasi. Kalau memakai gambar acuan, lampirkan juga dari folder <b>cerita</b> (tombol Buka folder proyek).</small></p>
+            <fieldset id="hasilanimasi"><legend>Hasil dari Claude</legend>
+              <label><input type="radio" name="hasilanimasi" value="kode"><span><b>Hanya kode</b><small>Zip berisi kode dan suara, dirender di aplikasi ini.</small></span></label>
+              <label><input type="radio" name="hasilanimasi" value="video"><span><b>Dengan video</b><small>Claude merender MP4; tambahkan di tab Video.</small></span></label>
+            </fieldset>
             <p class="tombol"><button class="utama" id="salinanimasi">Salin prompt animasi</button></p>
             <small id="pesananimasi" role="status"></small>
           </div>
           </div>
+          <aside id="panelrender" aria-label="Render animasi">
+          <div class="kotak" id="kartubuat">
+            <h2>Render animasi</h2>
+            <p class="tombol"><button class="utama" id="renderzip">Pilih zip &amp; render</button><button id="batalrender" hidden>Batal</button></p>
+            <progress id="majurender" value="0" max="1" aria-label="Kemajuan render" hidden></progress>
+            <small id="pesanrender" role="status"></small>
+          </div>
+          <div class="kotak" id="tinjau" hidden>
+            <h2>Tinjau hasil <small id="judultinjau"></small></h2>
+            <video id="videorender" controls preload="metadata"></video>
+            <p class="tombol"><button class="utama" id="simpanrender">Simpan ke tab Video</button><button id="ulangrender">Upload zip lain</button></p>
+            <p><small>Simpan memindahkan video ke bab itu dan menghapus zip-nya. Kalau belum oke, upload zip yang sudah diperbaiki.</small></p>
+          </div>
+          <div class="kotak" id="videobab" hidden></div>
+          <div class="kotak">
+            <h2>Update kamus karakter <small>JSON di akhir jawaban Claude</small></h2>
+            <textarea id="tempelkamus" rows="3" aria-label="JSON kamus" placeholder='{"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian dan kode warna"]}]}'></textarea>
+            <p class="tombol"><button id="masukkamus">Masukkan ke kamus</button></p>
+            <small id="pesanjson" role="status"></small>
+          </div>
+          </aside>
         </div>
         </div>
       </section>

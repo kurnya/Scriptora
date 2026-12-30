@@ -1,26 +1,137 @@
 // Tab Cerita: naskah per bab dan desain karakter.
 let naskahUntuk = '';
 const cerita = {sibuk: ''};
+let judulRender = ''; // bab yang sedang dirender; kosong = tidak ada
+
+// video yang sudah dirender tetapi belum disimpan
+let tinjauan = null;
+
+function tampilTinjauan() {
+  const ada = tinjauan && tinjauan.untuk === id && tinjauan.stem === ceritaStem;
+  $('#tinjau').hidden = !ada;
+  if (ada) {
+    $('#judultinjau').textContent = tinjauan.nama;
+    $('#simpanrender').textContent = tinjauan.ganti ? 'Simpan, ganti video lama' : 'Simpan ke tab Video';
+  }
+  tampilKartuBuat();
+}
+
+// bab yang sudah punya video tidak menawarkan render baru; kartu render hanya muncul untuk kemajuan dan pesan
+function tampilKartuBuat() {
+  const ada = !$('#videobab').hidden;
+  $('#renderzip').hidden = ada;
+  $('#kartubuat').hidden = ada && !judulRender && !$('#pesanrender').textContent;
+}
+
+const lepas = (v) => { v.pause(); v.removeAttribute('src'); v.load(); };
+
+// video tersimpan milik bab yang sedang dibuka
+async function tampilVideoBab() {
+  const untuk = id, stem = ceritaStem, kartu = $('#videobab');
+  const kini = () => untuk === id && stem === ceritaStem;
+  kartu.querySelectorAll('video').forEach(lepas);
+  kartu.hidden = true; kartu.replaceChildren(); tampilKartuBuat();
+  try {
+    const daftar = (await invoke('daftar_short', {id: untuk})).filter((v) => v.stem === stem);
+    const isi = await Promise.all(daftar.map(async (v) => {
+      const pemutar = el('video', {controls: true, preload: 'metadata', ariaLabel: `Video ${v.file}`});
+      pemutar.src = window.__TAURI__.core.convertFileSrc(await invoke('putar_short', {id: untuk, no: v.no}));
+      return el('div', {className: 'videosimpan'}, pemutar, el('small', {textContent: v.file}),
+        // yang sudah diunggah tidak bisa diganti lagi
+        v.unggah?.youtube || v.unggah?.tiktok
+          ? el('small', {textContent: `Sudah diunggah ke ${[v.unggah.youtube && 'YouTube', v.unggah.tiktok && 'TikTok'].filter(Boolean).join(' dan ')}, jadi tidak bisa diganti.`})
+          : el('p', {className: 'tombol'},
+            el('button', {textContent: 'Ganti dengan video…', onclick: () => gantiVideo(untuk, v.no)}),
+            el('button', {textContent: 'Ganti dengan zip…', onclick: () => mulaiRender(untuk, stem, v.no)})));
+    }));
+    if (!kini() || !isi.length) return;
+    kartu.replaceChildren(el('h2', {textContent: 'Video bab ini'}), ...isi);
+    kartu.hidden = false; tampilKartuBuat();
+  } catch (e) {
+    if (kini()) { $('#pesanrender').textContent = String(e); tampilKartuBuat(); }
+  }
+}
+
+async function gantiVideo(untuk, no) {
+  // pemutar dilepas dulu supaya berkasnya bisa diganti
+  document.querySelectorAll('#videobab video').forEach(lepas);
+  $('#kartushort').replaceChildren();
+  let pesan = '';
+  try { pesan = await invoke('ganti_short', {id: untuk, no}) || ''; } catch (e) { pesan = String(e); }
+  if (untuk !== id) return;
+  $('#pesanrender').textContent = pesan;
+  tampilVideoBab();
+}
+
+const lepasVideo = () => lepas($('#videorender')); // supaya berkasnya bisa dipindahkan
+
+async function mulaiRender(untuk, stem, ganti = null) {
+  const pesan = $('#pesanrender'), maju = $('#majurender');
+  judulRender = bar.get(stem)?.judul || stem;
+  for (const e of ['#renderzip', '#ulangrender', '#simpanrender']) $(e).disabled = true;
+  $('#batalrender').hidden = false; maju.hidden = false; maju.value = 0;
+  pesan.textContent = `${judulRender}: menunggu zip…`;
+  tampilKartuBuat();
+  try {
+    const jalur = await invoke('render_short', {id: untuk, stem, ganti});
+    if (jalur) {
+      tinjauan = {untuk, stem, ganti, nama: judulRender};
+      $('#videorender').src = window.__TAURI__.core.convertFileSrc(jalur);
+      tampilTinjauan();
+    }
+    pesan.textContent = jalur ? `${judulRender}: selesai. Tinjau videonya di bawah.` : '';
+  } catch (e) {
+    // gagal atau dibatalkan: hasil sebelumnya sudah diganti, jadi tidak ada yang bisa disimpan
+    tinjauan = null; lepasVideo(); tampilTinjauan();
+    pesan.textContent = `${judulRender}: ${e}`;
+  }
+  judulRender = ''; maju.hidden = true;
+  for (const e of ['#renderzip', '#ulangrender', '#simpanrender']) $(e).disabled = false;
+  $('#batalrender').hidden = true;
+  tampilKartuBuat();
+}
+$('#renderzip').onclick = () => mulaiRender(id, ceritaStem);
+$('#ulangrender').onclick = () => { $('#videorender').pause(); mulaiRender(tinjauan.untuk, tinjauan.stem, tinjauan.ganti); };
+$('#batalrender').onclick = () => invoke('batal_render');
+listen('render-maju', (e) => {
+  if (!judulRender) return;
+  const {n, total, fps} = e.payload;
+  $('#majurender').max = total || 1; $('#majurender').value = n;
+  $('#pesanrender').textContent = `${judulRender}: ${n} dari ${total} frame, ${fps} fps`;
+  if (tinjauan) { tinjauan = null; lepasVideo(); tampilTinjauan(); }
+});
+$('#simpanrender').onclick = async () => {
+  const tombol = $('#simpanrender'), src = $('#videorender').src;
+  tombol.disabled = true; lepasVideo();
+  if (tinjauan.ganti) { document.querySelectorAll('#videobab video').forEach(lepas); $('#kartushort').replaceChildren(); }
+  try {
+    $('#pesanrender').textContent = `${tinjauan.nama}: ${await invoke('simpan_render')}`;
+    tinjauan = null; tampilTinjauan();
+  } catch (e) { $('#videorender').src = src; $('#pesanrender').textContent = String(e); }
+  tampilVideoBab();
+  tombol.disabled = false;
+};
+
 // bab yang halaman detailnya terbuka; kosong = daftar bab
 let ceritaStem = '', gulirDaftar = 0;
 const volumeTerbuka = new Set();
-let pakaiKamus = false;
+let halamanCerita = ''; // '' = daftar/detail, atau 'kamus'
 
-function bukaKamus(buka) {
-  pakaiKamus = buka;
-  hentikanShort();
+function bukaHalaman(h) {
+  halamanCerita = h;
+  hentikanShort(); $('#videorender').pause();
   tampilCerita();
   $('#isi').scrollTop = 0;
 }
-$('#bukakamus').onclick = $('#jeniscerita-kamus').onclick = () => bukaKamus(true);
-$('#balikkamus').onclick = () => bukaKamus(false);
+$('#bukakamus').onclick = $('#jeniscerita-kamus').onclick = () => bukaHalaman('kamus');
+$('#balikkamus').onclick = () => bukaHalaman('');
 
 async function tampilKamus() {
   const untuk = id;
   $('#balikkamus').parentElement.hidden = !ceritaStem;
   try {
     const semua = await invoke('semua_tokoh', {id: untuk});
-    if (untuk !== id || !pakaiKamus) return;
+    if (untuk !== id || halamanCerita !== 'kamus') return;
     $('#daftartokoh').replaceChildren(...(semua.length ? semua.map((t) => kartuTokoh(untuk, t))
       : [el('p', {textContent: 'Belum ada karakter. Tambahkan di atas, atau buat cerita pertama.'})]));
     saringTokoh();
@@ -123,7 +234,7 @@ function kartuTokoh(untuk, t) {
 
 function bukaCerita(stem) {
   if (!ceritaStem) gulirDaftar = $('#isi').scrollTop;
-  ceritaStem = stem; shortBab = ''; pakaiKamus = false;
+  ceritaStem = stem; shortBab = ''; halamanCerita = '';
   tampilCerita();
   $('#isi').scrollTop = stem ? 0 : gulirDaftar;
 }
@@ -168,23 +279,49 @@ const GAMBAR = {
     + `simple shapes, soft limited palette, no characters, no text. Keep the lower third as an open floor for characters to stand on.`,
 };
 
-const ATURAN = `ATURAN GAYA (wajib sama di setiap bab):
-- Video potrait 1080x1920, 30 fps. Hasil akhirnya satu berkas MP4 yang sudah bersuara, siap diunggah.
-- Render videonya sendiri dengan code dan gabungkan suaranya memakai ffmpeg. Jangan pakai tipe Motion, karena tipe itu tidak bisa memuat rekaman suara saya.
-- Tokoh dan latar digambar dengan code (canvas), bergaya kartun datar yang hangat. Badan semua tokoh identik: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis.
+// bagian yang berbeda antara "hanya kode" (zip, dirender aplikasi) dan "dengan video"
+const HASIL = {
+  kode: {
+    format: '- Video potrait 1080x1920, 30 fps. JANGAN merender video: aplikasi saya yang merender. Kirim satu berkas ZIP berisi kodenya saja.\n- Isi ZIP hanya dua berkas: index.html dan satu berkas .wav. index.html berdiri sendiri (semua JavaScript, data, dan gaya ditulis di dalamnya; tanpa berkas lain, tanpa CDN, tanpa internet, tanpa font unduhan). Jangan pakai tipe Motion.\n- Kontrak perender (wajib persis): ada <canvas id="c" width="1080" height="1920">, dan window.__RENDER__ = {TOTAL: durasi dalam detik, FPS: 30, drawFrame(g, t)}. drawFrame menggambar satu frame utuh pada waktu t di context 2D g, langsung selesai (tanpa async), dan hasilnya hanya bergantung pada t: jangan pakai requestAnimationFrame, Date.now, atau Math.random tanpa benih.',
+    suara: '- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diurutkan menurut nomornya) dan gabungkan menjadi satu .wav di ZIP, dengan jeda pembuka dan penutup, sehingga panjangnya sama dengan TOTAL. Cocokkan waktu tiap adegan dan gerak mulut dengannya (data gerak mulut ditulis di index.html). Kalau tidak ada berkas suara terlampir, minta dulu.',
+    efek: '- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code dan dicampur ke .wav itu, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.',
+    periksa: '- Sebelum mengirim, periksa cuplikan gambar tiap adegan lewat drawFrame dan perbaiki yang tumpang tindih.',
+  },
+  video: {
+    format: '- Video potrait 1080x1920, 30 fps. Hasil akhirnya satu berkas MP4 siap unggah yang sudah bersuara.\n- Render sendiri dengan HTML5 Canvas + ffmpeg (bukan tipe Motion, karena tipe itu tidak bisa memuat rekaman suara saya) dan gabungkan dengan suara saya.',
+    suara: '- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diputar berurutan menurut nomornya, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dan gerak mulut dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.',
+    efek: '- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.',
+    periksa: '- Sebelum merender video penuh, periksa cuplikan gambar tiap adegan dan perbaiki yang tumpang tindih.',
+  },
+};
+
+const aturan = (v) => `ATURAN GAYA (wajib sama di setiap bab, standar 2.5D v2 terkunci):
+${v.format}
+- Tokoh dan latar digambar dengan code (canvas), bergaya kartun hangat 2.5D berlapis supaya hidup: kamera paralaks yang lembut, arsitektur perspektif 3/4, cahaya volumetrik, bayangan jatuh yang searah, rim light pada tokoh, dan debu melayang. Panggung, lantai, tangga, dan pintu WAJIB satu bidang dengan tokoh (depth 1.00) supaya tidak bergeser dari kaki tokoh; adegan tangga wajib mengikuti kemiringan anak tangga lewat fungsi stairFloorY(x).
+- Badan semua tokoh identik dan terkunci: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis. Font Nunito (pakai yang ada di komputer lewat local(), cadangan sans-serif).
 - Tiap tokoh dibedakan oleh bentuk dan warna rambut serta warna syalnya, sesuai cirinya. Sekali dirancang, desainnya tidak diubah lagi di bab berikutnya.
 - Gerak harus luwes: tangan dan kaki melengkung, ada napas halus, kedip, ancang-ancang sebelum bergerak, dan berhenti dengan lembut. Pergantian adegan halus.
-- Latar datar dan sederhana, lantai rata di bawah, dengan cahaya lembut dan gerak kecil (lampu berkelip, bulan berpendar). Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
-- Selalu ada pembuka sekitar 4 detik (judul novel dan judul bab di atas latar, belum ada narasi) dan penutup sesudah cerita: pertanyaan narator di adegan terakhir ditampilkan sebagai tulisan selama dibacakan, lalu sekitar 3 detik tulisan "Bersambung" dan ajakan mengikuti bab berikutnya. Jangan berakhir mendadak.
-- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diputar berurutan menurut nomornya, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.
-- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.
+- Latar berlapis (belakang, tengah, panggung, depan) dengan gerak kecil (lampu berkelip, bulan berpendar). Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
+- Pembuka kaya sekitar 4 detik: judul novel dan judul bab di atas adegan yang hidup (belum ada narasi). Penutup sesudah cerita: pertanyaan narator di adegan terakhir ditampilkan sebagai tulisan selama dibacakan, lalu sekitar 4 detik penutup yang sesuai konteks akhir bab dengan tulisan "Bersambung" dan ajakan mengikuti bab berikutnya. Jangan berakhir mendadak.
+${v.suara}
+${v.efek}
 - Mulut bergerak hanya pada tokoh yang tertulis sedang berbicara; saat Narator bicara, mulut tokoh diam.
 - Kalau di percakapan ini sudah ada animasi bab sebelumnya, pakai ulang code karakter, gerakan, dan latarnya.
 - Tata letak rapi, tidak boleh ada yang tumpang tindih. Teks narasi hanya di area atas (y 100 sampai 500), rata tengah, paling banyak 4 baris; kalimat panjang dipecah dan tampil bergantian.
 - Isi setiap adegan (tokoh, benda, tulisan, dan efek) ditata rapi dengan jarak yang cukup dan tidak saling tumpang tindih.
-- Sebelum merender video penuh, periksa cuplikan gambar tiap adegan dan perbaiki yang tumpang tindih.
-- Atribut di bawah tiap tokoh adalah kamus karakter. Kalau adegan memakai atribut itu, gambar persis sesuai rinciannya (bentuk, ukuran, kode warna). Atribut yang tidak diperlukan adegan tidak perlu dipakai.
+${v.periksa}
+- Atribut di bawah tiap tokoh adalah kamus karakter. Semua atribut penampilan tokoh (juga yang sudah dipakai di bab sebelumnya) dipertahankan penuh, persis sesuai rinciannya (bentuk, ukuran, kode warna). Barang yang dipegang muncul saat adegan memerlukannya, digambar lewat callback held() supaya menempel di tangan.
 - Kalau kamu merancang tokoh atau atribut yang belum ada di kamus (atau belum punya kode warna), akhiri jawaban dengan satu blok kode json persis berbentuk ini, hanya berisi yang baru (atribut lama tidak ditimpa, jadi varian lain diberi nama jenis lain, misalnya "topi pesta"), satu teks "jenis: rincian" per atribut, tanpa titik koma di rincian. Templatnya: {"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian bentuk dan kode warna"]}]}`;
+
+const hasilAnimasi = () => (ingat('hasilanimasi') === 'video' ? 'video' : 'kode');
+function tampilHasil() {
+  for (const r of document.querySelectorAll('[name=hasilanimasi]')) r.checked = r.value === hasilAnimasi();
+}
+$('#hasilanimasi').onchange = (e) => {
+  try { localStorage.setItem('hasilanimasi', e.target.value); } catch {}
+  $('#pesananimasi').textContent = '';
+  tampilHasil();
+};
 
 // tag suara hanya untuk TTS, tidak ikut jadi teks di layar atau hitungan kata
 const tanpaTag = (s) => s.replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -329,7 +466,7 @@ function tampilSuara(h) {
 function promptAnimasi(judul, h) {
   const daftar = (aset) => aset.map((a) => `- ${a.nama}: ${a.ciri}${a.gambar ? ` [acuan terlampir: ${a.berkas}]` : ''}`
     + (a.atribut || '').split('\n').filter((b) => b.trim()).map((b) => `\n  - ${b.trim()}`).join('')).join('\n');
-  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${ATURAN}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}`;
+  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}`;
 }
 
 // pilihan model khusus cerita, disimpan per proyek
@@ -357,10 +494,13 @@ $('#muatmodelcerita').onclick = async () => {
 async function tampilCerita() {
   if ($('#cerita').hidden) return;
   $('#jeniscerita').hidden = Boolean(ceritaStem);
-  for (const [s, ya] of [['teks', !pakaiShort && !pakaiKamus], ['video', pakaiShort && !pakaiKamus], ['kamus', pakaiKamus]]) $(`#jeniscerita-${s}`).setAttribute('aria-pressed', ya);
-  $('#halamankamus').hidden = !pakaiKamus;
-  $('#short').hidden = !pakaiShort || pakaiKamus;
-  if (pakaiKamus) { $('#pilihcerita').hidden = $('#detailcerita').hidden = true; return tampilKamus(); }
+  for (const [s, ya] of [['teks', !pakaiShort && !halamanCerita], ['video', pakaiShort && !halamanCerita], ['kamus', halamanCerita === 'kamus']]) $(`#jeniscerita-${s}`).setAttribute('aria-pressed', ya);
+  $('#halamankamus').hidden = halamanCerita !== 'kamus';
+  $('#short').hidden = !pakaiShort || Boolean(halamanCerita);
+  if (halamanCerita) {
+    $('#pilihcerita').hidden = $('#detailcerita').hidden = true;
+    return tampilKamus();
+  }
   if (pakaiShort) { $('#pilihcerita').hidden = $('#detailcerita').hidden = true; return muatShort(); }
   $('#pilihcerita').hidden = Boolean(ceritaStem);
   $('#detailcerita').hidden = !ceritaStem;
@@ -401,6 +541,9 @@ function isiCerita(untuk, h, judul) {
     } catch (e) { $('#pesananimasi').textContent = String(e); }
   };
   $('#pesananimasi').textContent = '';
+  if (!judulRender) $('#pesanrender').textContent = '';
+  tampilVideoBab();
+  tampilHasil();
   $('#hasilcerita').hidden = false;
 }
 
@@ -431,8 +574,8 @@ const masukKamus = async () => {
     const n = await invoke('tambah_kamus', {id, teks: $('#tempelkamus').value});
     $('#tempelkamus').value = '';
     await tampilCerita();
-    $('#pesankamus').textContent = `${n} atribut masuk kamus.`;
-  } catch (e) { $('#pesankamus').textContent = String(e); }
+    $('#pesanjson').textContent = `${n} atribut masuk kamus.`;
+  } catch (e) { $('#pesanjson').textContent = String(e); }
 };
 $('#masukkamus').onclick = masukKamus;
 

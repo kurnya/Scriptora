@@ -13,7 +13,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "resources": { "../mesin/mesin.py": "mesin/mesin.py", "../mesin/video_bab.py": "mesin/video_bab.py" },
+    "resources": { "../mesin/mesin.py": "mesin/mesin.py", "../mesin/video_bab.py": "mesin/video_bab.py", "../mesin/coba_render.py": "mesin/coba_render.py" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico", "icons/icon.png"],
     "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "languages": ["Indonesian", "English"], "customLanguageFiles": { "Indonesian": "installer/Indonesian.nsh" } } }
   }

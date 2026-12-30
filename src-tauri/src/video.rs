@@ -8,10 +8,11 @@ use inti::{epub, proyek, suara};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -432,6 +433,21 @@ pub fn tambah_short(app: AppHandle, id: String, stem: String) -> Result<Option<S
     pindahkan_short(&folder, &f.into_path().map_err(|e| e.to_string())?, stem, judul).map(Some)
 }
 
+/// "Chapter 21 - Judul" menjadi "Ch 21 Judul", aman dipakai sebagai nama berkas.
+fn nama_short(judul: &str) -> String {
+    let judul = match judul.strip_prefix("Chapter ") {
+        Some(sisa) if sisa.starts_with(|c: char| c.is_ascii_digit()) => {
+            let n = sisa.find(|c: char| !c.is_ascii_digit()).unwrap_or(sisa.len());
+            format!("Ch {} {}", &sisa[..n], sisa[n..].trim_start_matches([' ', '-', '–', '—', ':', '.']))
+        }
+        _ => judul.to_string(),
+    };
+    let bersih: String = judul.chars().map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect();
+    // dipotong: nama ini dipakai dua kali di jalur (folder + berkas)
+    let pendek: String = bersih.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(75).collect();
+    pendek.trim_end_matches(['.', ' ']).to_string()
+}
+
 fn pindahkan_short(folder: &Path, asal: &Path, stem: String, judul: String) -> Result<String, String> {
     // memilih berkas yang sudah ada di folder proyek akan merusak entri lain saat aslinya dihapus
     if asal.canonicalize().map_err(|e| e.to_string())?.starts_with(folder.canonicalize().map_err(|e| e.to_string())?) {
@@ -439,9 +455,7 @@ fn pindahkan_short(folder: &Path, asal: &Path, stem: String, judul: String) -> R
     }
     let mut daftar = baca_short(folder)?;
     let no = daftar.iter().filter_map(|c| c["no"].as_u64()).max().unwrap_or(0) + 1;
-    // dipotong: nama ini dipakai dua kali di jalur (folder + berkas)
-    let nama: String = asal.file_stem().ok_or("Berkas tidak dikenal.")?.to_string_lossy().chars().take(75).collect();
-    let file = proyek::jalur_short(folder, &stem, &format!("{no:03} {}.mp4", nama.trim_end_matches(['.', ' '])));
+    let file = proyek::jalur_short(folder, &stem, &format!("{no:03} {}.mp4", nama_short(&judul)));
     let tujuan = berkas_video_short(folder, &json!({ "file": file }));
     fs::create_dir_all(tujuan.parent().unwrap()).map_err(|e| e.to_string())?;
     if tujuan.exists() {
@@ -454,6 +468,154 @@ fn pindahkan_short(folder: &Path, asal: &Path, stem: String, judul: String) -> R
     Ok(match fs::remove_file(asal) {
         Ok(()) => "Video dipindahkan ke folder aplikasi.".into(),
         Err(e) => format!("Video ditambahkan, tetapi berkas asalnya belum terhapus ({e}): {}", asal.display()),
+    })
+}
+
+/// Isi video nomor `no` diganti, kecuali yang sudah diunggah. Nama, caption, dan tanda unggahnya tetap; video lama tertimpa.
+fn ganti_berkas(folder: &Path, no: u64, baru: &Path) -> Result<String, String> {
+    if baru.canonicalize().map_err(|e| e.to_string())?.starts_with(folder.canonicalize().map_err(|e| e.to_string())?) {
+        return Err("Video itu sudah ada di folder aplikasi.".into());
+    }
+    let daftar = baca_short(folder)?;
+    let c = daftar.iter().find(|c| c["no"] == no).ok_or("Video itu tidak ada di daftar.")?;
+    if ["youtube", "tiktok"].iter().any(|k| c["unggah"][*k] == true) {
+        return Err("Video ini sudah ditandai diunggah ke YouTube/TikTok, jadi tidak bisa diganti.".into());
+    }
+    let tujuan = berkas_video_short(folder, c);
+    let sementara = tujuan.with_extension("baru");
+    let gagal = |e: std::io::Error| format!("Video tidak bisa diganti: {e}");
+    fs::create_dir_all(tujuan.parent().unwrap()).map_err(gagal)?;
+    // disalin ke samping dulu: video lama baru tertimpa kalau salinannya utuh
+    fs::copy(baru, &sementara).map_err(gagal)?;
+    if let Err(e) = fs::rename(&sementara, &tujuan) {
+        let _ = fs::remove_file(&sementara);
+        return Err(gagal(e));
+    }
+    let _ = fs::remove_file(baru);
+    Ok("Video diganti.".into())
+}
+
+#[tauri::command(async)]
+pub fn ganti_short(app: AppHandle, id: String, no: u64) -> Result<Option<String>, String> {
+    let folder = dir(&app, &id)?;
+    let Some(f) = app.dialog().file().add_filter("Video", &["mp4"]).blocking_pick_file() else { return Ok(None) };
+    ganti_berkas(&folder, no, &f.into_path().map_err(|e| e.to_string())?).map(Some)
+}
+
+// Satu render saja sekaligus; pipa stdin-nya dipakai untuk membatalkan.
+static RENDER_JALAN: AtomicBool = AtomicBool::new(false);
+static RENDER_PIPA: Mutex<Option<std::process::ChildStdin>> = Mutex::new(None);
+// Video yang sudah jadi tetapi belum disimpan: menunggu ditinjau.
+static RENDER_HASIL: Mutex<Option<Tinjauan>> = Mutex::new(None);
+
+struct Tinjauan { folder: PathBuf, video: PathBuf, zip: PathBuf, stem: String, judul: String, ganti: Option<u64> }
+
+/// Zip kode animasi dari AI dirender menjadi video untuk ditinjau; mengembalikan jalurnya.
+/// `None` = pemilihan berkas dibatalkan, tinjauan sebelumnya tetap ada.
+#[tauri::command(async)]
+pub fn render_short(app: AppHandle, id: String, stem: String, ganti: Option<u64>) -> Result<Option<String>, String> {
+    if RENDER_JALAN.swap(true, Ordering::SeqCst) {
+        return Err("Masih ada video yang dirender.".into());
+    }
+    let hasil = render_zip(&app, &id, stem, ganti);
+    *RENDER_PIPA.lock().unwrap() = None;
+    RENDER_JALAN.store(false, Ordering::SeqCst);
+    hasil
+}
+
+#[tauri::command]
+pub fn batal_render() {
+    if let Some(p) = RENDER_PIPA.lock().unwrap().as_mut() {
+        let _ = p.write_all(b"batal\n");
+    }
+}
+
+fn render_zip(app: &AppHandle, id: &str, stem: String, ganti: Option<u64>) -> Result<Option<String>, String> {
+    let folder = dir(app, id)?;
+    let judul = proyek::baca_bab(&folder, &stem)?.judul;
+    let Some(f) = app.dialog().file().add_filter("Zip animasi", &["zip"]).blocking_pick_file() else { return Ok(None) };
+    let zip = f.into_path().map_err(|e| e.to_string())?;
+    let py = suara::python().ok_or("Python belum terpasang. Jalankan: py -3 -m pip install edge-tts imageio-ffmpeg")?;
+    static URUT: AtomicUsize = AtomicUsize::new(0);
+    let induk = akar(app)?.join(".kerja");
+    // hasil yang belum disimpan (juga sisa sesi lalu) diganti oleh render yang baru
+    *RENDER_HASIL.lock().unwrap() = None;
+    for e in fs::read_dir(&induk).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().starts_with("render-") {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+    let kerja = induk.join(format!("render-{}-{}", std::process::id(), URUT.fetch_add(1, Ordering::Relaxed)));
+    fs::create_dir_all(&kerja).map_err(|e| e.to_string())?;
+    let keluar = kerja.join(zip.file_stem().ok_or("Berkas tidak dikenal.")?).with_extension("");
+    let keluar = PathBuf::from(format!("{}.mp4", keluar.display()));
+    let galat_log = kerja.join("galat.log");
+    let mut anak = suara::perintah(&py)
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .arg(folder_mesin(app).join("coba_render.py"))
+        .arg(&zip)
+        .args(["--tanpa-jendela", "--pipa", "--keluar"])
+        .arg(&keluar)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(fs::File::create(&galat_log).map_err(|e| e.to_string())?)
+        .spawn()
+        .map_err(|e| format!("Python tidak bisa dijalankan: {e}"))?;
+    *RENDER_PIPA.lock().unwrap() = anak.stdin.take();
+    let mut galat = None;
+    for l in BufReader::new(anak.stdout.take().unwrap()).lines().map_while(Result::ok) {
+        if let Some(m) = l.strip_prefix("MAJU ") {
+            let mut x = m.split(' ');
+            let (n, total, fps) = (x.next().unwrap_or("0"), x.next().unwrap_or("0"), x.next().unwrap_or("0"));
+            let _ = app.emit("render-maju", json!({ "n": n.parse::<u64>().unwrap_or(0), "total": total.parse::<u64>().unwrap_or(0), "fps": fps }));
+        } else if let Some(g) = l.strip_prefix("GALAT ") {
+            galat = Some(g.to_string());
+        } else {
+            let _ = app.emit("log-video", l);
+        }
+    }
+    let status = anak.wait().map_err(|e| e.to_string())?;
+    if !status.success() {
+        let galat = galat.unwrap_or_else(|| {
+            let log = fs::read_to_string(&galat_log).unwrap_or_default();
+            format!("Render gagal. {}", log.lines().last().unwrap_or_default())
+        });
+        let _ = fs::remove_dir_all(&kerja);
+        return Err(galat);
+    }
+    app.asset_protocol_scope().allow_file(&keluar).map_err(|e| format!("Video tidak bisa dibuka: {e}"))?;
+    let jalur = keluar.to_string_lossy().into_owned();
+    *RENDER_HASIL.lock().unwrap() = Some(Tinjauan { folder, video: keluar, zip, stem, judul, ganti });
+    Ok(Some(jalur))
+}
+
+/// Tombol Simpan sesudah ditinjau: video masuk tab Video, zip dihapus.
+#[tauri::command(async)]
+pub fn simpan_render() -> Result<String, String> {
+    let mut simpanan = RENDER_HASIL.lock().unwrap();
+    let t = simpanan.as_ref().ok_or("Tidak ada video yang menunggu disimpan. Render zip-nya lagi.")?;
+    masih_ada(&t.folder)?;
+    let pesan = selesai_render(&t.folder, &t.video, &t.zip, t.stem.clone(), t.judul.clone(), t.ganti)?;
+    if let Some(kerja) = t.video.parent() {
+        let _ = fs::remove_dir_all(kerja);
+    }
+    *simpanan = None;
+    Ok(pesan)
+}
+
+/// Zip dihapus hanya setelah videonya tersimpan di proyek.
+fn selesai_render(folder: &Path, video: &Path, zip: &Path, stem: String, judul: String, ganti: Option<u64>) -> Result<String, String> {
+    let pesan = match ganti {
+        Some(no) => ganti_berkas(folder, no, video)?,
+        None => {
+            pindahkan_short(folder, video, stem, judul)?;
+            "Video disimpan di tab Video.".into()
+        }
+    };
+    Ok(match fs::remove_file(zip) {
+        Ok(()) => format!("{pesan} Zip sudah dihapus."),
+        Err(e) => format!("{pesan} Tetapi zip belum terhapus ({e})."),
     })
 }
 
@@ -872,6 +1034,41 @@ fn short_dipindah_dan_berkas_rusak_tidak_ditimpa() {
     fs::write(&asal, "video").unwrap();
     assert!(pindahkan_short(&folder, &asal, "ch001".into(), "Bab".into()).is_err() && asal.is_file());
     assert!(masih_ada(&folder).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn nama_video_dari_judul_bab() {
+    assert_eq!(nama_short("Chapter 21 - An Old Friend: Part 2?"), "Ch 21 An Old Friend Part 2");
+    assert_eq!(nama_short("Chapter 7"), "Ch 7");
+    assert_eq!(nama_short("Pengantar..."), "Pengantar");
+}
+
+#[cfg(test)]
+#[test]
+fn zip_dihapus_hanya_kalau_video_tersimpan() {
+    let t = tempfile::tempdir().unwrap();
+    let (folder, video, zip) = (t.path().join("p"), t.path().join("a.mp4"), t.path().join("a.zip"));
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(&zip, "z").unwrap();
+    assert!(selesai_render(&folder, &video, &zip, "ch001".into(), "Bab".into(), None).is_err() && zip.is_file());
+    fs::write(&video, "v").unwrap();
+    selesai_render(&folder, &video, &zip, "ch001".into(), "Bab".into(), None).unwrap();
+    assert!(!zip.exists() && baca_short(&folder).unwrap().len() == 1);
+    // mengganti: entri yang sama, video lama tertimpa
+    let c = baca_short(&folder).unwrap()[0].clone();
+    let p = berkas_video_short(&folder, &c);
+    assert!(ganti_berkas(&folder, 1, &video).is_err() && fs::read_to_string(&p).unwrap() == "v");
+    fs::write(&video, "baru").unwrap();
+    ganti_berkas(&folder, 1, &video).unwrap();
+    assert!(!video.exists() && baca_short(&folder).unwrap() == vec![c.clone()]);
+    assert!(fs::read_to_string(&p).unwrap() == "baru" && fs::read_dir(p.parent().unwrap()).unwrap().count() == 1);
+    // sudah diunggah ke salah satu platform: terkunci
+    let mut terunggah = c;
+    terunggah["unggah"] = json!({ "tiktok": true });
+    tulis_short(&folder, &[terunggah]).unwrap();
+    fs::write(&video, "x").unwrap();
+    assert!(ganti_berkas(&folder, 1, &video).is_err() && fs::read_to_string(&p).unwrap() == "baru");
 }
 
 #[cfg(test)]

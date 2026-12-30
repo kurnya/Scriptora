@@ -32,5 +32,11 @@ Suara yang diunduh dari bagian yang diisi ekstensi disimpan sebagai `Downloads\S
 Tombol **Upload ke YouTube/TikTok** membuat ekstensi memasang video, judul, dan deskripsi di halaman upload; tombol lanjut/posting tetap ditekan sendiri.
 Sekali saja: di `chrome://extensions` > **Details** ekstensi Scriptora, nyalakan **Allow access to file URLs**.
 
+## Render animasi cerita
+**Salin prompt animasi** di detail bab, tempel di Claude bersama suara narasinya. Claude mengirim zip berisi kode;
+render di kolom kanan halaman bab, tinjau videonya, lalu **Simpan**. Video masuk tab Video dan zip dihapus setelah tersimpan.
+Video bab itu tampil di halaman yang sama dan bisa diganti (video atau zip) selama belum ditandai diunggah.
+Butuh Python (`imageio-ffmpeg`) dan Edge atau Chrome. `coba_render.bat` membuka alat coba terpisah (zip tidak dihapus).
+
 ## Impor EPUB
 EPUB dianggap sudah berbahasa Indonesia; aplikasi tidak menerjemahkan.
