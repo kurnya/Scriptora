@@ -142,7 +142,8 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              dari sudut pandang orang ketiga, dengan kalimatmu sendiri: \
              ceritakan apa yang dialami para tokoh dengan menyebut namanya. Jangan pernah menyapa penonton sebagai tokoh \
              (jangan pakai \"kamu\" untuk tokoh cerita). Narasi seluruhnya 350 sampai 400 kata (sekitar 2 menit 45 detik), \
-             dibuka dengan kalimat yang memancing rasa penasaran. Pecah menjadi adegan 1 atau 2 kalimat. Jangan menambah kejadian \
+             dibuka dengan kalimat yang memancing rasa penasaran. Pecah menjadi adegan 1 atau 2 kalimat. Satu adegan hanya satu tempat, satu waktu, dan satu kejadian utama: begitu tempat atau waktu berganti, \
+             mulai adegan baru dengan latarnya sendiri (berangkat, di dalam kendaraan, dan tiba adalah adegan terpisah). Jangan menambah kejadian \
              yang tidak ada di teks. Hindari gambaran luka, darah, atau cara menyakiti diri secara rinci.\n\
              Untuk tiap adegan tulis nama latar (tempat). Latar yang sudah ada: {tempat}. Kalau tempatnya sama atau mirip, \
              pakai nama itu persis; buat nama baru hanya untuk tempat yang benar-benar berbeda, dan sesedikit mungkin. \
@@ -150,7 +151,7 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              jenis tempat, waktu dan cahaya, dinding dan lantai, 5 sampai 8 benda khas beserta letak (kiri, tengah, kanan, belakang), \
              bahan, dan warnanya, serta orang lain atau kegiatan di sana. Untuk tiap tokoh yang tampak pilih ekspresi dari: {EKSPRESI}; \
              dan gerakan dari: {GERAKAN}.\n\
-             Di \"aksi\" tiap adegan tulis 1 sampai 3 kalimat tentang apa yang TERLIHAT di layar, berurutan: siapa masuk dari mana, \
+             Di \"aksi\" tiap adegan tulis 1 sampai 3 kalimat tentang apa yang TERLIHAT di layar, mencakup SEMUA kejadian dalam narasi adegan itu, berurutan: siapa masuk dari mana, \
              berjalan ke mana, menyentuh atau memakai apa (sebut bentuk benda pentingnya), ekspresinya, apa yang disorot kamera, \
              dan berakhir di posisi mana. Tulis setiap langkah antaranya, \
              contoh: \"Melissa membuka pintu, melangkah masuk, lalu berjalan mendekati Klein dengan wajah khawatir dan berhenti di sampingnya\" \

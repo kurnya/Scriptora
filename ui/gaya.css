@@ -47,7 +47,7 @@ textarea{width:100%;resize:vertical}
 #log header{display:flex;gap:8px;align-items:center}
 #log header b{flex:1}
 #log button{color:var(--ink);min-height:32px}
-#log pre{height:220px;overflow:auto;white-space:pre-wrap;font-size:12px}
+#log pre{height:320px;overflow:auto;white-space:pre-wrap;font-size:12px}
 #kepaladaftar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 #kepaladaftar h2{margin:0}
 .kartuv{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 16px;margin-bottom:8px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px}

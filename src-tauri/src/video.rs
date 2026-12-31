@@ -640,7 +640,7 @@ pub fn buat_caption(app: AppHandle, id: String, no: u64) -> Result<Value, String
     let stem = daftar.iter().find(|c| c["no"] == no).and_then(|c| c["stem"].as_str()).ok_or("Video itu tidak ada di daftar.")?;
     let b = proyek::baca_bab(&folder, stem)?;
     let teks = b.suara.iter().filter(|x| x.tag == "p").map(|x| x.teks.as_str()).collect::<Vec<_>>().join("\n");
-    let mut caption = cerita::baca_caption(&tanya_model(&app, &id, &s, &cerita::prompt_caption(&b.judul, &teks))?)?;
+    let mut caption = cerita::baca_caption(&tanya_model(&app, &id, &s, &cerita::prompt_caption(&b.judul, &teks), "log-desk")?)?;
     deskripsi::tambah_tagar(&mut caption, &s);
     masih_ada(&folder)?;
     // dibaca ulang: daftar bisa berubah selagi model bekerja
@@ -674,7 +674,7 @@ pub fn tandai_short(app: AppHandle, id: String, no: u64, platform: String, sudah
 }
 
 /// Satu pertanyaan ke model teks: urutan model dari pengaturan proyek, key bergantian.
-fn tanya_model(app: &AppHandle, id: &str, s: &Setelan, prompt: &str) -> Result<String, String> {
+fn tanya_model(app: &AppHandle, id: &str, s: &Setelan, prompt: &str, kanal: &str) -> Result<String, String> {
     let cfg = baca_cfg(&berkas_cfg(app, id)?)?;
     let kunci = daftar_kunci()?;
     let pilihan = deskripsi::urutan_teks(s);
@@ -693,8 +693,9 @@ fn tanya_model(app: &AppHandle, id: &str, s: &Setelan, prompt: &str) -> Result<S
     let kuota = berkas_bersama(app, id, "kuota_gemini.json", "kuota_gemini.json")?;
     let batal = AtomicBool::new(false);
     let log = |t: String| {
-        let _ = app.emit("log-desk", t);
+        let _ = app.emit(kanal, t);
     };
+    log(format!("Mengirim {} karakter ke model teks, menunggu jawaban...", prompt.len()));
     let mut sesi = Sesi::baru(kunci, model, cfg.nama_kunci, kuota, &batal, &log);
     deskripsi::ringkas(&mut sesi, prompt)
 }
@@ -812,7 +813,12 @@ pub fn buat_cerita(app: AppHandle, id: String, stem: String, model: Vec<String>)
     }
     let (tokoh, latar) = (aset(&folder, "tokoh")?.0, aset(&folder, "latar")?.0);
     let prompt = cerita::susun_prompt(&b.judul, &teks, &baca_json::<Vec<Tokoh>>(&tokoh)?, &baca_json::<Vec<Tokoh>>(&latar)?);
-    let naskah = cerita::baca(&tanya_model(&app, &id, &s, &prompt)?)?;
+    let catat = |t: String| {
+        let _ = app.emit("log-cerita", t);
+    };
+    catat(format!("{}: {} kata dibaca, {} tokoh dan {} latar tersimpan ikut dikirim.", b.judul, teks.split_whitespace().count(), baca_json::<Vec<Tokoh>>(&tokoh)?.len(), baca_json::<Vec<Tokoh>>(&latar)?.len()));
+    let naskah = cerita::baca(&tanya_model(&app, &id, &s, &prompt, "log-cerita")?)?;
+    catat(format!("Jawaban diterima: {} adegan, {} tokoh, {} latar. Menyimpan...", naskah.adegan.len(), naskah.tokoh.len(), naskah.latar.len()));
     masih_ada(&folder)?;
     // dibaca ulang: ciri bisa disunting selagi model bekerja
     for (berkas, baru) in [(tokoh, &naskah.tokoh), (latar, &naskah.latar)] {
@@ -821,7 +827,6 @@ pub fn buat_cerita(app: AppHandle, id: String, stem: String, model: Vec<String>)
         simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)?;
     }
     simpan(&tujuan, &serde_json::to_vec_pretty(&naskah).map_err(|e| e.to_string())?)?;
-    let _ = app.emit("log-desk", "Naskah cerita jadi.");
     info_cerita(app, id, stem)
 }
 
@@ -876,7 +881,7 @@ pub fn buat_deskripsi(app: AppHandle, id: String, no: u64) -> Result<String, Str
     if isi.is_empty() {
         return Err("Bab di video ini tidak punya teks.".into());
     }
-    let desk = deskripsi::susun(&tanya_model(&app, &id, &s, &deskripsi::susun_prompt(&isi))?, &s);
+    let desk = deskripsi::susun(&tanya_model(&app, &id, &s, &deskripsi::susun_prompt(&isi), "log-desk")?, &s);
     simpan_desk(app.clone(), id, no, desk.clone(), None)?;
     let _ = app.emit("log-desk", "Deskripsi video jadi.");
     Ok(desk)

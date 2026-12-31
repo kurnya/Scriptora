@@ -73,7 +73,8 @@ async function mulaiRender(untuk, stem, ganti = null) {
   pesan.textContent = `${judulRender}: menunggu zip…`;
   tampilKartuBuat();
   try {
-    const jalur = await invoke('render_short', {id: untuk, stem, ganti});
+    const jalur = await proses(`render ${judulRender} (pilih zip, lalu render)`, 'render', () => invoke('render_short', {id: untuk, stem, ganti}));
+    if (!jalur) catat('Render dibatalkan, tidak ada video baru.', 'render');
     if (jalur) {
       tinjauan = {untuk, stem, ganti, nama: judulRender};
       $('#videorender').src = window.__TAURI__.core.convertFileSrc(jalur);
@@ -97,6 +98,7 @@ listen('render-maju', (e) => {
   if (!judulRender) return;
   const {n, total, fps} = e.payload;
   $('#majurender').max = total || 1; $('#majurender').value = n;
+  catatMaju('render', `merender ${judulRender}`, n, total, ` (frame ${n}/${total}, ${fps} fps${fps > 0 ? `, sisa sekitar ${lama((total - n) / fps * 1000)}` : ''})`);
   $('#pesanrender').textContent = `${judulRender}: ${n} dari ${total} frame, ${fps} fps`;
   if (tinjauan) { tinjauan = null; lepasVideo(); tampilTinjauan(); }
 });
@@ -298,13 +300,18 @@ const HASIL = {
 const aturan = (v) => `ATURAN GAYA (wajib sama di setiap bab, standar kartun datar 2.5D terkunci):
 - Kalau ada skill animasi atau file panduan desain di percakapan atau lampiran, baca dulu dan pakai code tokoh, gerakan, dan helper di dalamnya apa adanya; jangan digambar ulang. Kalau bertentangan dengan aturan di sini, aturan di sini yang berlaku.
 ${v.format}
-- Tokoh dan latar digambar dengan code (canvas), bergaya KARTUN DATAR yang hangat, bersih, dan mudah dibaca, dengan sedikit kedalaman: kamera paralaks yang lembut, perspektif 3/4 sederhana, dan bayangan searah. Panggung, lantai, tangga, dan pintu WAJIB satu bidang dengan tokoh (depth 1.00) supaya tidak bergeser dari kaki tokoh; adegan tangga WAJIB memakai naikTangga() dari panduan (jangan menggambar tangga sendiri): tokoh berada di ANTARA pegangan belakang dan pegangan depan, kaki menapak anak tangga; pakai bordesY() untuk kaki pintu di atas. Kalau panduan tidak punya naikTangga, gambar pegangan depan SESUDAH tokoh dan hitung posisi kaki dari anak tangganya.
+- Tokoh dan latar digambar dengan code (canvas), bergaya KARTUN DATAR yang hangat, bersih, dan mudah dibaca, dengan sedikit kedalaman: kamera paralaks yang lembut, perspektif 3/4 sederhana, dan bayangan searah. Panggung, lantai, tangga, dan pintu WAJIB satu bidang dengan tokoh (depth 1.00) supaya tidak bergeser dari kaki tokoh; tangga di dalam ruangan WAJIB memakai naikTangga() dari panduan (tangga dari jalan menuju gedung: gedungTangga()) (jangan menggambar tangga sendiri): tokoh berada di ANTARA pegangan belakang dan pegangan depan, kaki menapak anak tangga; pakai bordesY() untuk kaki pintu di atas. Kalau panduan tidak punya naikTangga, gambar pegangan depan SESUDAH tokoh dan hitung posisi kaki dari anak tangganya.
 - Badan semua tokoh identik dan terkunci: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis. Font Nunito dengan cadangan sans-serif: di ctx.font tulis "Nunito, sans-serif"; local() hanya boleh di CSS @font-face (di ctx.font huruf jatuh ke 10px).
 - Tiap tokoh dibedakan oleh bentuk dan warna rambut serta warna syalnya, sesuai cirinya. Sekali dirancang, desainnya tidak diubah lagi di bab berikutnya.
 - Kalau panduan desain punya fungsi berikut, WAJIB dipakai, jangan menggambar versi sendiri:
   - Perabot dan kendaraan (bagian 2c): kursi, meja, rak, tangga, peganganTangga, kuda, keretaKuda, drawChair, drawDoor; warnanya dari TEMA sesuai lokasi.
+  - Aksi siap pakai (bagian 2g): untuk aksi berikut WAJIB panggil fungsinya dengan k = kemajuan 0..1 mengikuti waktu narasi, jangan menganimasikan sendiri. Duduk di meja: dudukDiMeja. Melepas atau memakai mantel dan topi: lepasMantel (sesudahnya pakaian tetap di gantungan). Keluar atau masuk ruangan: lewatPintu, pintunya di dinding belakang dan utuh di dalam layar; tiap pindah dari dalam ke luar gedung perlihatkan ini dulu. Naik atau turun kereta: naikKereta; di dalam kereta: kabinKereta lalu dudukDiKabin untuk tiap penumpang (tidak ada yang duduk melayang). Naik tangga dari jalan ke gedung: gedungTangga (tangga menyambung ke pintu, papan nama berbahasa Indonesia). Kalau panduan tidak memuat fungsi itu, tiru urutan geraknya.
+  - Urutan depan-belakang: tokoh dengan kaki lebih tinggi di layar (y lebih kecil) berada lebih jauh dan digambar LEBIH DULU; urutkan menurut y kaki di tiap frame. Tokoh yang pergi ke pintu atau bagian belakang ruangan lewat DI BELAKANG tokoh yang tetap di depan (panggil lewatPintu sebelum menggambar mereka, dengan lantai 60-80 lebih kecil). Jarak mendatar antar tokoh yang berdiri minimal 340*s supaya badan tidak bertumpuk.
+  - Lorong dan ruangan digambar datar dari depan: satu dinding belakang selebar layar sampai garis lantai, lantai HANYA di bawah garis itu. Tanpa dinding samping atau langit-langit miring (lantai jadi terlihat naik ke dinding). Lorong digambar memanjang ke samping dan kamera mengikuti tokoh yang benar-benar maju.
+  - Lorong dan ruangan digambar dengan dinding belakang menghadap kamera; semua pintu ada di dinding itu, utuh di dalam layar. Jangan membuat daun pintu miring di dinding samping. Pintu di atas tangga harus menempel pada anak tangga atau bordes teratas: bordes berlanjut sampai seluruh lebar pintu, tidak ada celah atau ujung yang menggantung.
+  - Kesinambungan: yang dipakai tokoh, benda yang diletakkan, dan orang yang ada di suatu tempat disimpan sebagai keadaan sepanjang video (sejak() di panduan), bukan diputuskan ulang tiap adegan. Pakaian hanya berubah lewat aksi yang terlihat; kerumunan di satu tempat tetap orang dan posisi yang sama di semua bidikan tempat itu.
   - Benda pegangan: revolver, tongkat, buku, cangkir, surat, bread, bag, genggam, dipanggil lewat held().
-  - Lokasi dan kedalaman (bagian 2d): latarSekali, lantaiPerspektif, gelapSudut, cahayaArah, jendelaDalam, lapisanDepan, hujanTurun. lokasiJalan, lokasiRuang, lokasiKedai, dan mejaRuang hanya CONTOH gaya, bukan latar siap pakai.
+  - Lokasi dan kedalaman (bagian 2d): latarSekali, lantaiPerspektif, gelapSudut, cahayaArah, jendelaDalam, lapisanDepan, hujanTurun. JANGAN memanggil lokasiJalan, lokasiRuang, lokasiKedai, atau mejaRuang: itu hanya contoh gaya. Latar digambar baru mengikuti deskripsi di daftar LATAR (dalam atau luar ruangan, bahan dinding dan lantai, letak benda).
   - Setiap tokoh digambar lewat tokohDalam(c, x, lantai, g => person(g, ..., { noShadow: true })).
   - Benda atau lokasi yang belum ada ditiru dengan gaya yang sama (lihat "CARA MENIRU" di panduan).
 - Latar dan benda dirancang dari naskah, bukan templat:
@@ -373,7 +380,7 @@ ${v.format}
   - Tangga: anak tangga dengan bidang injak dan bidang tegak, pegangan, dan tiang-tiangnya.
   - Kuda: badan, leher, kepala dengan moncong, telinga, dan mata, surai, ekor, empat kaki bersendi dengan kuku, tali pasangan.
   - Kereta: kabin, atap, pintu, jendela, roda berjari-jari, bangku kusir, lampu.
-  - Kedai atau bar: meja bar panjang (hampir selebar layar), tinggi 0,55T, muka berpanel, daun tebal menjorok, pijakan kaki logam, keran minuman dan gelas; kursi bar tinggi; rak botol di dinding belakang; pelayan berdiri DI BELAKANG meja bar (terlihat dari dada ke atas), pelanggan di depannya. Bukan meja kerja kecil berlaci. Kalau panduan punya lokasiKedai, mejaBar, dan kursiBar, pakai itu.
+  - Kedai atau bar: meja bar panjang (hampir selebar layar), tinggi 0,55T, muka berpanel, daun tebal menjorok, pijakan kaki logam, keran minuman dan gelas; kursi bar tinggi; rak botol di dinding belakang; pelayan berdiri DI BELAKANG meja bar (terlihat dari dada ke atas), pelanggan di depannya. Bukan meja kerja kecil berlaci. Kalau panduan punya mejaBar dan kursiBar, pakai itu.
 - Benda yang dipegang tokoh:
   - Bentuknya lengkap dan seukuran tangan (tongkat setinggi pinggang 0,45T; pistol 0,15T dengan silinder dan pelatuk; buku 0,18T dengan sampul dan halaman; cangkir 0,08T bergagang; surat 0,15T).
   - Menempel di titik tangan (hl atau hr): gambar bendanya, lalu jari atau jempol di depannya supaya terlihat digenggam.
@@ -730,7 +737,7 @@ $('#buatcerita').onclick = async () => {
   cerita.sibuk = `${untuk}/${stem}`;
   tampilCerita();
   let galat = '';
-  try { await invoke('buat_cerita', {id: untuk, stem, model: modelCerita}); } catch (e) { galat = String(e); catat(galat, 'deskripsi'); }
+  try { await proses(`naskah cerita ${bar.get(stem)?.judul || stem}`, 'cerita', () => invoke('buat_cerita', {id: untuk, stem, model: modelCerita})); } catch (e) { galat = String(e); }
   cerita.sibuk = '';
   await tampilCerita();
   if (galat && id === untuk && ceritaStem === stem) $('#pesancerita').textContent = galat;

@@ -130,7 +130,7 @@ function kartuShort(untuk, v) {
   const buat = el('button', {textContent: v.caption ? 'Buat ulang caption' : 'Buat caption', disabled: menulis, onclick: async () => {
     buat.disabled = true; ket.textContent = statusCaption[kunci] = 'Menulis caption…';
     try {
-      await invoke('buat_caption', {id: untuk, no: v.no});
+      await proses(`caption video ${v.no}`, 'deskripsi', () => invoke('buat_caption', {id: untuk, no: v.no}));
       statusCaption[kunci] = 'Caption jadi.';
     } catch (e) { statusCaption[kunci] = String(e); }
     if (untuk === id) muatShort();

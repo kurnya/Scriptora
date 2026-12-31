@@ -76,13 +76,31 @@ function aturSibuk(v) {
 }
 
 let barisLog = [], bagianLog = '';
+const NAMA_LOG = {suara: 'Suara', video: 'Video', deskripsi: 'Deskripsi', cerita: 'Cerita', render: 'Render'};
+const lama = (ms) => { const d = Math.round(ms / 1000); return d < 60 ? `${d} detik` : `${Math.floor(d / 60)} menit ${d % 60} detik`; };
+// satu proses = baris MULAI lalu SELESAI atau GAGAL beserta lamanya; galat tetap diteruskan ke pemanggil
+async function proses(nama, bagian, kerja) {
+  const t = Date.now(); catat(`▶ MULAI ${nama}`, bagian);
+  try { const h = await kerja(); catat(`✔ SELESAI ${nama} (${lama(Date.now() - t)})`, bagian); return h; }
+  catch (e) { catat(`✖ GAGAL ${nama} (${lama(Date.now() - t)}): ${e}`, bagian); throw e; }
+}
+// baris progres: hanya saat tahap atau kelipatan 10% berubah, supaya Log tidak banjir
+const tahapTerakhir = {};
+let mulaiSuara = 0;
+function catatMaju(bagian, ket, i, n, tambahan = '') {
+  const persen = n ? Math.floor(i * 100 / n) : 0;
+  const kunci = `${ket}|${Math.floor(persen / 10)}`;
+  if (tahapTerakhir[bagian] === kunci) return;
+  tahapTerakhir[bagian] = kunci;
+  catat(`… ${persen}% ${ket}${tambahan}`, bagian);
+}
 function tampilLog() {
   const p = $('#isilog');
   p.textContent = barisLog.filter((x) => !bagianLog || x.bagian === bagianLog).map((x) => x.teks).join('\n');
   p.scrollTop = p.scrollHeight;
 }
 function catat(t, bagian = 'suara') {
-  barisLog = [...barisLog, {bagian, teks: `${new Date().toLocaleTimeString('id-ID')}  ${t}`}].slice(-500);
+  barisLog = [...barisLog, {bagian, teks: `${new Date().toLocaleTimeString('id-ID')}  [${NAMA_LOG[bagian]}] ${t}`}].slice(-1000);
   tampilLog();
 }
 for (const b of document.querySelectorAll('#tablog button')) b.onclick = () => {
@@ -127,7 +145,7 @@ $('#simpankamus').onclick = async () => {
 $('#buat').onclick = async () => {
   const stems = terpilih();
   aturSibuk(true);
-  pesan('Sedang dibuat. Anda boleh tetap membaca.'); catat(`Membuat suara untuk ${stems.length} bab.`);
+  pesan('Sedang dibuat. Anda boleh tetap membaca.'); mulaiSuara = Date.now(); catat(`▶ MULAI membuat suara untuk ${stems.length} bab.`);
   try { await invoke('buat_mp3', {id, stems}); lepasCentang(stems); } catch (e) { aturSibuk(false); pesan(String(e)); }
 };
 $('#batal').onclick = () => { invoke('batal_mp3'); $('#maju').textContent = 'Membatalkan…'; };
@@ -135,6 +153,7 @@ $('#batal').onclick = () => { invoke('batal_mp3'); $('#maju').textContent = 'Mem
 listen('log', (e) => catat(e.payload));
 listen('log-video', (e) => catat(e.payload, 'video'));
 listen('log-desk', (e) => catat(e.payload, 'deskripsi'));
+listen('log-cerita', (e) => catat(e.payload, 'cerita'));
 listen('suara', (e) => {
   const m = e.payload;
   $('#maju').textContent = `Bab ${m.i} dari ${m.n}`;
@@ -150,6 +169,7 @@ listen('suara', (e) => {
   }
 });
 listen('suara-selesai', (e) => {
+  if (mulaiSuara) { catat(`${e.payload ? '✖ BERHENTI' : '✔ SELESAI'} membuat suara (${lama(Date.now() - mulaiSuara)})`); mulaiSuara = 0; }
   const akhir = e.payload ? `Proses dibatalkan. ${e.payload}` : 'Selesai. Rinciannya ada di Log.';
   aturSibuk(false); pesan(akhir); muatSuara(false).then(() => pesan(akhir));
 });

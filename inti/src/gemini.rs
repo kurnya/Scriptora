@@ -140,7 +140,7 @@ pub fn golongkan(status: u16, pesan: String) -> Gagal {
 }
 
 // Dikirim sama persis di setiap permintaan supaya tempo antar bagian dan antar bab tidak berubah-ubah.
-const GAYA: &str = "speaking at a steady, moderate pace";
+const GAYA: &str = "Bacakan dalam Bahasa Indonesia dengan pelafalan jelas, hangat seperti bercerita kepada teman, tempo sedang dan stabil, tidak seperti iklan.";
 
 fn badan_suara(model: &str, suara: &str, teks: &str) -> serde_json::Value {
     let mut isi = serde_json::json!({"type": "text", "text": teks});

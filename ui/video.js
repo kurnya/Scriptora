@@ -45,7 +45,7 @@ async function lanjutBatch() {
   $('#majuvideo').removeAttribute('value');
   teksDi('#ketbatch', `Video ${batch.ke + 1} dari ${batch.kelompok.length}: Chapter ${sebut(k)}`);
   catat(`Batch ${batch.ke + 1}/${batch.kelompok.length}: Chapter ${sebut(k)}.`, 'video');
-  try { await invoke('buat_video', {id: batch.id, stems}); } catch (e) { akhiriBatch(`Batch berhenti: ${e}`); aturVideoSibuk(false); }
+  try { mulaiVideo = Date.now(); await invoke('buat_video', {id: batch.id, stems}); } catch (e) { akhiriBatch(`Batch berhenti: ${e}`); aturVideoSibuk(false); }
 }
 function akhiriBatch(sebab) {
   const {jadi, gagal} = batch;
@@ -145,7 +145,7 @@ async function cekGpu() {
 $('#pasanggpu').onclick = async () => {
   $('#pasanggpu').disabled = true;
   teksDi('#ketgpu', 'Mengompilasi, bisa 5-15 menit. Lihat kemajuannya di Log, tab Buat Video.');
-  try { teksDi('#ketgpu', await invoke('pasang_gpu')); } catch (e) { teksDi('#ketgpu', String(e)); } finally { $('#pasanggpu').disabled = false; cekGpu(); }
+  try { teksDi('#ketgpu', await proses('pemasangan GPU', 'video', () => invoke('pasang_gpu'))); } catch (e) { teksDi('#ketgpu', String(e)); } finally { $('#pasanggpu').disabled = false; cekGpu(); }
 };
 
 // bab yang dicentang; kalau belum ada, bab yang sedang dibuka, lalu bab pertama
@@ -333,7 +333,7 @@ async function sampul(tegak) {
   const v = dipilih;
   teksDi('#pesandaftar', 'Membuat thumbnail…');
   try {
-    const h = await invoke('buat_thumbnail', {id, no: v.no, tegak});
+    const h = await proses(`thumbnail video ${v.no}`, 'video', () => invoke('buat_thumbnail', {id, no: v.no, tegak}));
     if (dipilih !== v) return;
     $('#sampul').src = h.src; $('#sampul').hidden = false; teksDi('#pesandaftar', `Tersimpan: ${h.file}`);
   } catch (e) { teksDi('#pesandaftar', String(e)); }
@@ -450,7 +450,7 @@ $('#buatvideo').onclick = async () => {
   aturVideoSibuk(true);
   $('#majuvideo').removeAttribute('value');
   teksDi('#pesanvideo', 'Video sedang dibuat. Anda boleh tetap membaca.'); catat(`Membuat video dari ${stems.length} bab.`, 'video');
-  try { await invoke('buat_video', {id, stems}); lepasCentang(stems); } catch (e) { aturVideoSibuk(false); teksDi('#pesanvideo', String(e)); }
+  try { mulaiVideo = Date.now(); await invoke('buat_video', {id, stems}); lepasCentang(stems); } catch (e) { aturVideoSibuk(false); teksDi('#pesanvideo', String(e)); }
 };
 $('#batalvideo').onclick = () => { if (batch) akhiriBatch('Batch dibatalkan'); invoke('batal_video').then(() => teksDi('#pesanvideo', 'Membatalkan…')).catch((e) => teksDi('#pesanvideo', String(e))); };
 $('#kotakpratinjau').ontoggle = pratinjau;
@@ -468,7 +468,7 @@ $('#buatdesk').onclick = async () => {
   $('#buatdesk').disabled = true;
   teksDi('#pesandaftar', 'Meringkas bab… bisa beberapa menit. Anda boleh pindah tab.');
   try {
-    v.desk = await invoke('buat_deskripsi', {id, no: v.no});
+    v.desk = await proses(`deskripsi video ${v.no}`, 'deskripsi', () => invoke('buat_deskripsi', {id, no: v.no}));
     if (dipilih === v) { $('#desk').value = v.desk; teksDi('#pesandaftar', 'Deskripsi jadi dan tersimpan.'); }
   } catch (e) { teksDi('#pesandaftar', String(e)); catat(String(e), 'deskripsi'); } finally { $('#buatdesk').disabled = false; }
 };
@@ -491,12 +491,15 @@ $('#muatmodel').onclick = async (e) => {
     teksDi('#ketmodelteks', m.length ? `${m.length} model gratis dari Google.` : 'Tidak ada model (cek API key).');
   } catch (err) { teksDi('#ketmodelteks', String(err)); }
 };
+let mulaiVideo = 0;
 listen('video-maju', (e) => {
   const [i, n, ket] = e.payload;
   $('#majuvideo').max = n; $('#majuvideo').value = i; teksDi('#pesanvideo', ket);
+  catatMaju('video', ket, i, n);
 });
 listen('video-selesai', async (e) => {
   teksDi('#pesanvideo', e.payload);
+  if (mulaiVideo) { catat(`${e.payload.startsWith('Video selesai') ? '✔ SELESAI' : '✖ BERHENTI'} proses video (${lama(Date.now() - mulaiVideo)})`, 'video'); mulaiVideo = 0; }
   if (id && !$('#daftarvideo').hidden && !$('#kartuvideo').hidden) muatDaftar();
   // tandai bab yang sudah masuk video
   if (id) await invoke('daftar_bab', {id}).then((daftar) => daftar.forEach((x) => {
