@@ -146,10 +146,13 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              yang tidak ada di teks. Hindari gambaran luka, darah, atau cara menyakiti diri secara rinci.\n\
              Untuk tiap adegan tulis nama latar (tempat). Latar yang sudah ada: {tempat}. Kalau tempatnya sama atau mirip, \
              pakai nama itu persis; buat nama baru hanya untuk tempat yang benar-benar berbeda, dan sesedikit mungkin. \
-             Di daftar latar, tulis isi tempat itu (benda, warna, waktu siang atau malam). Untuk tiap tokoh yang tampak pilih ekspresi dari: {EKSPRESI}; \
+             Di daftar latar, gambarkan tiap tempat secara rinci dalam 3 sampai 5 kalimat sesuai teks dan zaman ceritanya: \
+             jenis tempat, waktu dan cahaya, dinding dan lantai, 5 sampai 8 benda khas beserta letak (kiri, tengah, kanan, belakang), \
+             bahan, dan warnanya, serta orang lain atau kegiatan di sana. Untuk tiap tokoh yang tampak pilih ekspresi dari: {EKSPRESI}; \
              dan gerakan dari: {GERAKAN}.\n\
              Di \"aksi\" tiap adegan tulis 1 sampai 3 kalimat tentang apa yang TERLIHAT di layar, berurutan: siapa masuk dari mana, \
-             berjalan ke mana, menyentuh atau memakai apa, ekspresinya, dan berakhir di posisi mana. Tulis setiap langkah antaranya, \
+             berjalan ke mana, menyentuh atau memakai apa (sebut bentuk benda pentingnya), ekspresinya, apa yang disorot kamera, \
+             dan berakhir di posisi mana. Tulis setiap langkah antaranya, \
              contoh: \"Melissa membuka pintu, melangkah masuk, lalu berjalan mendekati Klein dengan wajah khawatir dan berhenti di sampingnya\" \
              atau \"Klein berjalan ke kereta kuda yang sedang berhenti, naik lewat pintunya, lalu kereta itu berjalan\". \
              Aksi adegan berikutnya melanjutkan posisi terakhir; pindah tempat harus didahului keluar atau berangkat. \

@@ -298,15 +298,21 @@ const HASIL = {
 const aturan = (v) => `ATURAN GAYA (wajib sama di setiap bab, standar kartun datar 2.5D terkunci):
 - Kalau ada skill animasi atau file panduan desain di percakapan atau lampiran, baca dulu dan pakai code tokoh, gerakan, dan helper di dalamnya apa adanya; jangan digambar ulang. Kalau bertentangan dengan aturan di sini, aturan di sini yang berlaku.
 ${v.format}
-- Tokoh dan latar digambar dengan code (canvas), bergaya KARTUN DATAR yang hangat, bersih, dan mudah dibaca, dengan sedikit kedalaman: kamera paralaks yang lembut, perspektif 3/4 sederhana, dan bayangan searah. Panggung, lantai, tangga, dan pintu WAJIB satu bidang dengan tokoh (depth 1.00) supaya tidak bergeser dari kaki tokoh; adegan tangga wajib mengikuti kemiringan anak tangga lewat fungsi stairFloorY(x).
+- Tokoh dan latar digambar dengan code (canvas), bergaya KARTUN DATAR yang hangat, bersih, dan mudah dibaca, dengan sedikit kedalaman: kamera paralaks yang lembut, perspektif 3/4 sederhana, dan bayangan searah. Panggung, lantai, tangga, dan pintu WAJIB satu bidang dengan tokoh (depth 1.00) supaya tidak bergeser dari kaki tokoh; adegan tangga WAJIB memakai naikTangga() dari panduan (jangan menggambar tangga sendiri): tokoh berada di ANTARA pegangan belakang dan pegangan depan, kaki menapak anak tangga; pakai bordesY() untuk kaki pintu di atas. Kalau panduan tidak punya naikTangga, gambar pegangan depan SESUDAH tokoh dan hitung posisi kaki dari anak tangganya.
 - Badan semua tokoh identik dan terkunci: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis. Font Nunito dengan cadangan sans-serif: di ctx.font tulis "Nunito, sans-serif"; local() hanya boleh di CSS @font-face (di ctx.font huruf jatuh ke 10px).
 - Tiap tokoh dibedakan oleh bentuk dan warna rambut serta warna syalnya, sesuai cirinya. Sekali dirancang, desainnya tidak diubah lagi di bab berikutnya.
 - Kalau panduan desain punya fungsi berikut, WAJIB dipakai, jangan menggambar versi sendiri:
   - Perabot dan kendaraan (bagian 2c): kursi, meja, rak, tangga, peganganTangga, kuda, keretaKuda, drawChair, drawDoor; warnanya dari TEMA sesuai lokasi.
   - Benda pegangan: revolver, tongkat, buku, cangkir, surat, bread, bag, genggam, dipanggil lewat held().
-  - Lokasi dan kedalaman (bagian 2d): latarSekali, lantaiPerspektif, gelapSudut, cahayaArah, jendelaDalam, lapisanDepan, lokasiJalan, lokasiRuang, mejaRuang, hujanTurun.
+  - Lokasi dan kedalaman (bagian 2d): latarSekali, lantaiPerspektif, gelapSudut, cahayaArah, jendelaDalam, lapisanDepan, hujanTurun. lokasiJalan, lokasiRuang, lokasiKedai, dan mejaRuang hanya CONTOH gaya, bukan latar siap pakai.
   - Setiap tokoh digambar lewat tokohDalam(c, x, lantai, g => person(g, ..., { noShadow: true })).
   - Benda atau lokasi yang belum ada ditiru dengan gaya yang sama (lihat "CARA MENIRU" di panduan).
+- Latar dan benda dirancang dari naskah, bukan templat:
+  - Sebelum menulis code, tulis lembar adegan untuk tiap tempat: jenis tempat, waktu dan cuaca, zaman (ikuti cerita), 5-8 benda khas tempat itu dengan letak, ukuran, bahan, dan warnanya, jalur jalan tokoh, lalu untuk tiap kalimat narasi: posisi tokoh, aksinya, benda yang disentuh atau dilihat, dan bidikan kameranya.
+  - Buat fungsi latar sendiri untuk tiap tempat di lembar itu. Penonton harus bisa menebak tempatnya tanpa teks (kedai, kantor, kamar kos, gereja, dan pasar tidak boleh tampak seperti ruangan yang sama dengan isi diganti).
+  - Fungsi dari panduan dipakai untuk tokoh, gaya garis dan warna, serta benda yang memang cocok. Benda yang disebut atau tersirat di naskah tetapi belum ada, gambar baru dengan bentuk aslinya; jangan diganti meja, pintu, atau kotak seadanya.
+  - Tempat ramai diisi beberapa orang yang berbeda penampilan dan sedang melakukan sesuatu; tontonan atau kejadian yang disebut (misalnya adu tikus) terlihat jelas.
+  - Tempat yang sama di adegan atau bab berikutnya tampil sama persis.
 - Latar tidak boleh ramai atau lebih menonjol daripada tokoh:
   - Warna datar, tanpa tekstur PBR, bintik noise, atau pantulan air bergelombang.
   - Satu arah cahaya yang konsisten per adegan dan tidak memutihkan gambar.
@@ -326,6 +332,12 @@ ${v.format}
   - Kilas balik atau mimpi: warna pudar kecokelatan dengan tepi terang. Bahaya atau hilang kendali: pinggir layar gelap berdenyut pelan.
   - Pindah adegan: pudar, atau lingkaran menutup lalu membuka untuk pindah tempat atau waktu.
   - Kalau panduan punya fungsi bagian 2f (salju, asap, lilin, burung, suasana, kilasBalik, bahaya, tutupLingkaran, pudar), pakai itu.
+- Irama layar (penonton harus merasa ada yang terus terjadi):
+  - Sejak detik pertama narasi ada gerakan yang berarti. Pembukaan memperlihatkan isi pertanyaannya (tempat atau benda misteriusnya), bukan tokoh yang berdiri menunggu.
+  - Tidak ada adegan diam lebih dari 3 detik. Selama narator bicara, tiap 2-3 detik ada perubahan yang sesuai kalimatnya: tokoh melakukan sesuatu, melihat ke benda, bereaksi; atau kamera mendekat ke benda yang sedang disebut; atau gambar sisipan isi pikirannya muncul bertahap.
+  - Kalimat narasi yang panjang dipecah menjadi 2-3 bidikan (lebar, sedang, dekat).
+  - Antar bidikan atau adegan: potong langsung, atau pudar lewat gelap. Jangan menumpuk dua bidikan setengah tembus (tampak gambar ganda).
+  - Lengan tidak pernah memanjang untuk menjangkau; tokoh berjalan mendekat sampai gagang atau benda terjangkau.
 - Adegan harus bisa dimengerti tanpa suara:
   - Sebelum menulis code, susun daftar adegan per kalimat narasi: tempat, siapa yang terlihat, sedang apa, dan benda pentingnya.
   - Tokoh yang diceritakan selalu terlihat dan melakukan aksinya. Jangan membuat adegan yang isinya hanya benda dan label.
@@ -340,7 +352,7 @@ ${v.format}
   - Posisi akhir tokoh di satu adegan menjadi posisi awalnya di adegan berikutnya pada tempat yang sama.
 - Tokoh tidak menimpa perabot:
   - Sebelum menggambar, tentukan area tiap perabot dan jalur jalan kosong di lantai. Perabot ditaruh di belakang atau tepi; tokoh berdiri, berjalan, dan berhenti di ruang kosong.
-  - Kaki selalu di lantai (kecuali sedang duduk atau naik tangga), tidak pernah di atas meja, ranjang, atau kompor. Badan tokoh tidak bertumpuk dengan perabot atau tokoh lain.
+  - Kaki selalu di lantai (kecuali sedang duduk atau naik tangga), tidak pernah di atas meja, ranjang, atau kompor. Badan tokoh tidak bertumpuk dengan perabot atau tokoh lain, juga tidak berjalan menembus orang, kandang, atau kendaraan.
 - Skala mengikuti tinggi tokoh. T = tinggi tokoh dewasa dari puncak kepala sampai telapak kaki pada adegan itu; semua ukuran benda dihitung dari T:
   - Pintu tinggi 1,2T dan lebar 0,6T; satu lantai bangunan 1,5T; lemari atau rak 1,3T.
   - Dudukan kursi 0,2T dan sandarannya 0,55T; meja 0,4T; ranjang 0,25T dengan panjang 1,2T; anak tangga 0,1T.
@@ -361,6 +373,7 @@ ${v.format}
   - Tangga: anak tangga dengan bidang injak dan bidang tegak, pegangan, dan tiang-tiangnya.
   - Kuda: badan, leher, kepala dengan moncong, telinga, dan mata, surai, ekor, empat kaki bersendi dengan kuku, tali pasangan.
   - Kereta: kabin, atap, pintu, jendela, roda berjari-jari, bangku kusir, lampu.
+  - Kedai atau bar: meja bar panjang (hampir selebar layar), tinggi 0,55T, muka berpanel, daun tebal menjorok, pijakan kaki logam, keran minuman dan gelas; kursi bar tinggi; rak botol di dinding belakang; pelayan berdiri DI BELAKANG meja bar (terlihat dari dada ke atas), pelanggan di depannya. Bukan meja kerja kecil berlaci. Kalau panduan punya lokasiKedai, mejaBar, dan kursiBar, pakai itu.
 - Benda yang dipegang tokoh:
   - Bentuknya lengkap dan seukuran tangan (tongkat setinggi pinggang 0,45T; pistol 0,15T dengan silinder dan pelatuk; buku 0,18T dengan sampul dan halaman; cangkir 0,08T bergagang; surat 0,15T).
   - Menempel di titik tangan (hl atau hr): gambar bendanya, lalu jari atau jempol di depannya supaya terlihat digenggam.
