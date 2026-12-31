@@ -117,6 +117,8 @@ pub struct Adegan {
     pub gaya: String,
     pub latar: String,
     pub tokoh: Vec<Peran>,
+    /// Peragaan yang terlihat di layar, bahan prompt animasi.
+    pub aksi: String,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -146,6 +148,12 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              pakai nama itu persis; buat nama baru hanya untuk tempat yang benar-benar berbeda, dan sesedikit mungkin. \
              Di daftar latar, tulis isi tempat itu (benda, warna, waktu siang atau malam). Untuk tiap tokoh yang tampak pilih ekspresi dari: {EKSPRESI}; \
              dan gerakan dari: {GERAKAN}.\n\
+             Di \"aksi\" tiap adegan tulis 1 sampai 3 kalimat tentang apa yang TERLIHAT di layar, berurutan: siapa masuk dari mana, \
+             berjalan ke mana, menyentuh atau memakai apa, ekspresinya, dan berakhir di posisi mana. Tulis setiap langkah antaranya, \
+             contoh: \"Melissa membuka pintu, melangkah masuk, lalu berjalan mendekati Klein dengan wajah khawatir dan berhenti di sampingnya\" \
+             atau \"Klein berjalan ke kereta kuda yang sedang berhenti, naik lewat pintunya, lalu kereta itu berjalan\". \
+             Aksi adegan berikutnya melanjutkan posisi terakhir; pindah tempat harus didahului keluar atau berangkat. \
+             Tokoh berdiri di lantai, di samping perabot, tidak di atas atau menimpanya. Aksi hanya memperjelas kejadian di teks, bukan menambah cerita.\n\
              Di daftar tokoh, tulis ciri kepala tiap tokoh (bentuk dan warna rambut, mata, topi, kacamata, kumis) sesuai teks. \
              Pakai nama yang sama persis untuk tokoh yang sudah dikenal (dalam kurung siku = kamus atributnya): {dikenal}\n\
              Di \"suara\" tiap tokoh sarankan satu suara yang cocok dengan gender, usia, dan wataknya. \
@@ -166,7 +174,7 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              ucapannya saja, tanpa tanda kutip. Utamakan tokoh utama; tokoh lain hanya kalau ucapannya penting. \
              Untuk ucapan tokoh, isi \"gaya\" adegan itu dengan arahan singkat berbahasa Inggris.\n\
              Balas HANYA JSON tanpa format markdown, bentuknya: \
-             {{\"gaya\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\",\"suara\":\"\",\"atribut\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
+             {{\"gaya\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\",\"suara\":\"\",\"atribut\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"aksi\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
              ### {judul}\n{teks}")
 }
 
@@ -296,7 +304,8 @@ mod uji {
         assert!(baca("maaf, tidak bisa").is_err() && baca("} {").is_err() && baca("{\"adegan\":[]}").is_err());
         assert_eq!((c.latar.len(), c.latar[0].nama.as_str()), (1, "kamar"));
         let p = susun_prompt("Bab 1", "isi", &lama, &c.latar);
-        assert!(p.contains("klein, Melissa") && p.contains("kamar ()"));
+        assert!(p.contains("klein, Melissa") && p.contains("kamar ()") && p.contains("\"aksi\":"));
+        assert_eq!(baca("{\"adegan\":[{\"narasi\":\"a\",\"aksi\":\"masuk\"}]}").unwrap().adegan[0].aksi, "masuk");
     }
 
     #[test]

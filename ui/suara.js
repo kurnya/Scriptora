@@ -9,6 +9,8 @@ function hitung() {
   $('#buat').textContent = n ? `Buat MP3 (${n} bab)` : 'Buat MP3';
   $('#buat').disabled = !n || sibuk;
   hitungVideo(n);
+  $('#hapuscentang').hidden = !n;
+  $('#hapuscentang').textContent = `Hapus centang (${n})`;
 }
 
 // sesudah proses dimulai: lepas centang bab yang sudah dikirim

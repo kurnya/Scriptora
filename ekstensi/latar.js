@@ -82,48 +82,89 @@ async function klik(cdp, x, y) {
 const rapiNama = (s) => s.toLowerCase().replace(/\s*:\s*/g, ':').replace(/\s+/g, ' ').trim();
 
 // Mencentang satu playlist yang namanya sama persis di YouTube Studio. Tidak pernah membuat playlist baru.
+// Mengembalikan '' kalau berhasil, atau alasan gagalnya.
 async function pilihPlaylist(cdp, nama) {
+  const nilai = async (expression) => (await cdp('Runtime.evaluate', {returnByValue: true, expression})).result.value;
   const titik = async (cari, kali = 20) => {
     for (let i = 0; i < kali; i++) {
-      const {result} = await cdp('Runtime.evaluate', {returnByValue: true, expression: `(() => {
+      const hasil = await nilai(`(() => {
         const e = ${cari};
         if (!e || !e.getClientRects().length) return null;
         e.scrollIntoView({block: 'center'});
         const r = e.getBoundingClientRect();
         return {x: r.x + r.width / 2, y: r.y + r.height / 2, dicentang: Boolean(e.closest('li, label')?.querySelector('[aria-checked=true], input:checked'))};
-      })()`});
-      if (result.value) return result.value;
+      })()`);
+      if (hasil) return hasil;
       await new Promise((r) => setTimeout(r, 500));
     }
   };
-  const buka = await titik(`document.querySelector('ytcp-video-metadata-playlists ytcp-dropdown-trigger, ytcp-video-metadata-playlists [role=button]')`);
-  if (!buka) return false;
-  await klik(cdp, buka.x, buka.y);
+  const pemicu = `document.querySelector('ytcp-video-metadata-playlists ytcp-dropdown-trigger, ytcp-video-metadata-playlists [role=button]')`;
+  const tombolSelesai = `document.querySelector('ytcp-playlist-dialog .done-button, ytcp-playlist-dialog #done-button')`;
+  let selesai;
+  // klik pertama bisa cuma menutup saran hashtag yang masih terbuka, jadi dicoba lagi
+  for (let i = 0; i < 3 && !selesai; i++) {
+    const buka = await titik(pemicu);
+    if (!buka) return 'kotak Playlist tidak ditemukan';
+    await klik(cdp, buka.x, buka.y);
+    selesai = await titik(tombolSelesai, 8);
+  }
+  if (!selesai) return 'daftar playlist tidak terbuka';
   const butir = await titik(`[...document.querySelectorAll('ytcp-playlist-dialog *')].findLast((x) => (${rapiNama})(x.innerText || '') === ${JSON.stringify(rapiNama(nama))})`);
-  if (butir && !butir.dicentang) await klik(cdp, butir.x, butir.y);
-  const selesai = await titik(`document.querySelector('ytcp-playlist-dialog .done-button, ytcp-playlist-dialog #done-button')`, 4);
-  if (selesai) await klik(cdp, selesai.x, selesai.y);
-  return Boolean(butir && selesai);
+  let terlihat = '';
+  if (!butir) terlihat = await nilai(`(document.querySelector('ytcp-playlist-dialog')?.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, 12).join(' | ')`);
+  else if (!butir.dicentang) await klik(cdp, butir.x, butir.y);
+  const tutup = await titik(tombolSelesai, 4);
+  if (tutup) await klik(cdp, tutup.x, tutup.y);
+  if (!butir) return `nama itu tidak ada di daftar; yang terlihat: ${terlihat || 'kosong'}`;
+  return tutup ? '' : 'tombol Selesai tidak ditemukan';
+}
+
+// perintah ke halaman yang tidak dijawab (tab macet, ada dialog) tidak boleh menggantung selamanya
+function batasi(janji, ms, langkah) {
+  let jam;
+  return Promise.race([janji, new Promise((_, tolak) => {
+    jam = setTimeout(() => tolak(new Error(`Halaman tidak merespons saat ${langkah}. Muat ulang halamannya, lalu coba lagi.`)), ms);
+  })]).finally(() => clearTimeout(jam));
+}
+
+async function tekan(cdp, key, vk, text, lain = {}) {
+  await cdp('Input.dispatchKeyEvent', {type: text ? 'keyDown' : 'rawKeyDown', key, windowsVirtualKeyCode: vk, ...(text && {text}), ...lain});
+  await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key, windowsVirtualKeyCode: vk});
+}
+
+// Editor TikTok (Draft.js) rusak kalau isinya diubah langsung oleh browser, apalagi baris baru:
+// pilih semua, hapus, dan Enter dikirim sebagai tombol supaya ditangani editornya sendiri.
+async function kosongkanTikTok(cdp) {
+  await tekan(cdp, 'a', 65, undefined, {modifiers: 2, commands: ['selectAll']});
+  await tekan(cdp, 'Backspace', 8);
+}
+
+async function tulis(cdp, platform, teks) {
+  if (platform !== 'tiktok') return cdp('Input.insertText', {text: teks});
+  for (const [i, baris] of teks.split(/\r?\n/).entries()) {
+    if (i) await tekan(cdp, 'Enter', 13, '\r');
+    if (baris) await cdp('Input.insertText', {text: baris});
+  }
 }
 
 // Hashtag hanya aktif kalau diketik huruf demi huruf lalu dipilih dari sarannya.
 // Mengembalikan hashtag yang sarannya tidak ditemukan.
 async function ketikTagar(cdp, platform, kolom, teks) {
-  const tekan = async (key, text, vk) => {
-    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key, text, windowsVirtualKeyCode: vk});
-    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key, windowsVirtualKeyCode: vk});
-  };
   const jeda = (ms) => new Promise((r) => setTimeout(r, ms));
   const nilai = async (kode) => (await cdp('Runtime.evaluate', {expression: kode, returnByValue: true})).result.value;
   const lewat = [];
   let berspasi = false;
+  const masihAda = async () => {
+    if (!await nilai(`Boolean(${kolom})`)) throw new Error('Halaman menampilkan error atau kolom teksnya hilang saat diisi. Muat ulang halamannya, lalu coba lagi.');
+  };
   for (const [i, potong] of pecahTagar(teks).entries()) {
+    await masihAda();
     if (i % 2 === 0) {
       const sisa = berspasi ? potong.replace(/^ /, '') : potong;
-      if (sisa) await cdp('Input.insertText', {text: sisa});
+      if (sisa) await tulis(cdp, platform, sisa);
       continue;
     }
-    for (const huruf of potong) { await tekan(huruf, huruf); await jeda(40); }
+    for (const huruf of potong) { await tekan(cdp, huruf, 0, huruf); await jeda(40); }
     let titik;
     for (let j = 0; j < 10 && !titik; j++) {
       await jeda(500);
@@ -134,13 +175,14 @@ async function ketikTagar(cdp, platform, kolom, teks) {
       await klik(cdp, x, y);
     } else {
       lewat.push(potong);
-      await tekan(' ', ' ', 32);
+      await tekan(cdp, ' ', 32, ' ');
     }
     await jeda(300);
     // klik bisa memindahkan fokus; kembalikan ke ujung kolom
     await nilai(`(() => { const e = ${kolom}; if (!e.contains(document.activeElement)) { e.focus(); getSelection().selectAllChildren(e); getSelection().collapseToEnd(); } })()`);
     berspasi = await nilai(`/[ \\u00a0]\\n*$/.test(${kolom}.innerText)`);
   }
+  await masihAda();
   return lewat;
 }
 
@@ -150,9 +192,12 @@ async function unggah(data, tabId) {
     throw new Error('Nyalakan dulu "Allow access to file URLs" di chrome://extensions, bagian Details ekstensi Scriptora.');
   }
   const target = {tabId};
-  await chrome.debugger.attach(target, '1.3');
+  let langkah = 'menyambung ke halaman';
+  const lapor = (t) => { langkah = t; chrome.tabs.sendMessage(tabId, {langkah: t}).catch(() => {}); };
+  lapor(langkah);
+  await batasi(chrome.debugger.attach(target, '1.3'), 15000, langkah);
   try {
-    const cdp = (perintah, isi) => chrome.debugger.sendCommand(target, perintah, isi);
+    const cdp = (perintah, isi) => batasi(chrome.debugger.sendCommand(target, perintah, isi), 30000, langkah);
     const cari = async (kode, kali) => {
       for (let i = 0; i < kali; i++) {
         const {result} = await cdp('Runtime.evaluate', {expression: kode});
@@ -160,6 +205,7 @@ async function unggah(data, tabId) {
         await new Promise((r) => setTimeout(r, 500));
       }
     };
+    lapor('memasang video');
     const berkas = await cari(`document.querySelector('input[type=file]')`, 120);
     if (!berkas) throw new Error('Tempat unggah tidak ditemukan di halaman.');
     await cdp('DOM.setFileInputFiles', {files: [data.file], objectId: berkas});
@@ -168,15 +214,25 @@ async function unggah(data, tabId) {
     for (const [pilih, ambil] of KOLOM[data.platform]) {
       const teks = ambil(data), e = `document.querySelector(${JSON.stringify(pilih)})`;
       if (!teks) continue;
+      lapor('mengisi teks');
       if (pertama) await cari(`${e}?.textContent.trim() ? ${e} : null`, 30);
       pertama = false;
       if (!await cari(e, 120)) throw new Error('Video terpasang, tetapi kolom teksnya tidak ditemukan.');
-      await cdp('Runtime.evaluate', {expression: `${e}.focus(); document.execCommand('selectAll')`});
+      if (data.platform === 'tiktok') {
+        await cdp('Runtime.evaluate', {expression: `${e}.focus()`});
+        await kosongkanTikTok(cdp);
+      } else await cdp('Runtime.evaluate', {expression: `${e}.focus(); document.execCommand('selectAll')`});
       if (data.platform === 'tiktok' || videoShort(data.file)) lewat.push(...await ketikTagar(cdp, data.platform, e, teks));
       else await cdp('Input.insertText', {text: teks});
     }
-    const gagal = data.platform === 'youtube' && data.playlist && !await pilihPlaylist(cdp, data.playlist);
-    return {lewat, playlist: gagal ? data.playlist : ''};
+    // tanpa nama, playlist tidak bisa dipilihkan: katakan, jangan diam
+    let alasan = '';
+    const tanpaNama = data.platform === 'youtube' && !data.playlist;
+    if (data.platform === 'youtube' && data.playlist) {
+      lapor('memilih playlist');
+      alasan = await pilihPlaylist(cdp, data.playlist);
+    }
+    return {lewat, playlist: tanpaNama ? 'nama playlist kosong. Isi "Singkatan novel" di pengaturan Scriptora' : alasan && `${data.playlist} (${alasan})`};
   } finally {
     await chrome.debugger.detach(target).catch(() => {});
   }
@@ -204,4 +260,4 @@ if (globalThis.chrome?.downloads) {
     return true; // sarankan() dipanggil belakangan
   });
 }
-if (typeof module !== 'undefined') module.exports = Object.assign(tujuan, {pilihTab, kabar, videoScriptora, videoShort, pecahTagar, rapiNama});
+if (typeof module !== 'undefined') module.exports = Object.assign(tujuan, {pilihTab, kabar, videoScriptora, videoShort, pecahTagar, rapiNama, batasi});

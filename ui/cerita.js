@@ -285,38 +285,171 @@ const HASIL = {
     format: '- Video potrait 1080x1920, 30 fps. JANGAN merender video: aplikasi saya yang merender. Kirim satu berkas ZIP berisi kodenya saja.\n- Isi ZIP hanya dua berkas: index.html dan satu berkas .wav. index.html berdiri sendiri (semua JavaScript, data, dan gaya ditulis di dalamnya; tanpa berkas lain, tanpa CDN, tanpa internet, tanpa font unduhan). Jangan pakai tipe Motion.\n- Kontrak perender (wajib persis): ada <canvas id="c" width="1080" height="1920">, dan window.__RENDER__ = {TOTAL: durasi dalam detik, FPS: 30, drawFrame(g, t)}. drawFrame menggambar satu frame utuh pada waktu t di context 2D g, langsung selesai (tanpa async), dan hasilnya hanya bergantung pada t: jangan pakai requestAnimationFrame, Date.now, atau Math.random tanpa benih.',
     suara: '- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diurutkan menurut nomornya) dan gabungkan menjadi satu .wav di ZIP, dengan jeda pembuka dan penutup, sehingga panjangnya sama dengan TOTAL. Cocokkan waktu tiap adegan dan gerak mulut dengannya (data gerak mulut ditulis di index.html). Kalau tidak ada berkas suara terlampir, minta dulu.',
     efek: '- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code dan dicampur ke .wav itu, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.',
-    periksa: '- Sebelum mengirim, periksa cuplikan gambar tiap adegan lewat drawFrame dan perbaiki yang tumpang tindih.',
+    periksa: '- Sebelum mengirim, periksa cuplikan gambar tiap adegan lewat drawFrame: tidak tumpang tindih, kaki menapak di lantai atau anak tangga, huruf tidak mengecil, tidak ada galat, dan tiap adegan bisa dimengerti: tokohnya terlihat, aksinya jelas, tidak ada benda yang muncul tanpa sebab, dan tidak ada tokoh yang menimpa perabot (periksa juga saat tokoh sedang berjalan).',
   },
   video: {
     format: '- Video potrait 1080x1920, 30 fps. Hasil akhirnya satu berkas MP4 siap unggah yang sudah bersuara.\n- Render sendiri dengan HTML5 Canvas + ffmpeg (bukan tipe Motion, karena tipe itu tidak bisa memuat rekaman suara saya) dan gabungkan dengan suara saya.',
     suara: '- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diputar berurutan menurut nomornya, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dan gerak mulut dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.',
     efek: '- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.',
-    periksa: '- Sebelum merender video penuh, periksa cuplikan gambar tiap adegan dan perbaiki yang tumpang tindih.',
+    periksa: '- Sebelum merender video penuh, periksa cuplikan gambar tiap adegan: tidak tumpang tindih, kaki menapak di lantai atau anak tangga, huruf tidak mengecil, dan tiap adegan bisa dimengerti: tokohnya terlihat, aksinya jelas, tidak ada benda yang muncul tanpa sebab.',
   },
 };
 
-const aturan = (v) => `ATURAN GAYA (wajib sama di setiap bab, standar 2.5D v2 terkunci):
+const aturan = (v) => `ATURAN GAYA (wajib sama di setiap bab, standar kartun datar 2.5D terkunci):
+- Kalau ada skill animasi atau file panduan desain di percakapan atau lampiran, baca dulu dan pakai code tokoh, gerakan, dan helper di dalamnya apa adanya; jangan digambar ulang. Kalau bertentangan dengan aturan di sini, aturan di sini yang berlaku.
 ${v.format}
-- Tokoh dan latar digambar dengan code (canvas), bergaya kartun hangat 2.5D berlapis supaya hidup: kamera paralaks yang lembut, arsitektur perspektif 3/4, cahaya volumetrik, bayangan jatuh yang searah, rim light pada tokoh, dan debu melayang. Panggung, lantai, tangga, dan pintu WAJIB satu bidang dengan tokoh (depth 1.00) supaya tidak bergeser dari kaki tokoh; adegan tangga wajib mengikuti kemiringan anak tangga lewat fungsi stairFloorY(x).
-- Badan semua tokoh identik dan terkunci: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis. Font Nunito (pakai yang ada di komputer lewat local(), cadangan sans-serif).
+- Tokoh dan latar digambar dengan code (canvas), bergaya KARTUN DATAR yang hangat, bersih, dan mudah dibaca, dengan sedikit kedalaman: kamera paralaks yang lembut, perspektif 3/4 sederhana, dan bayangan searah. Panggung, lantai, tangga, dan pintu WAJIB satu bidang dengan tokoh (depth 1.00) supaya tidak bergeser dari kaki tokoh; adegan tangga wajib mengikuti kemiringan anak tangga lewat fungsi stairFloorY(x).
+- Badan semua tokoh identik dan terkunci: stickman, garis hitam membulat tebal 21 dengan lapisan luar krem tebal 36, pada kotak 600x900. Kepala bulat krem radius 150 bergaris tebal, mata oval besar berkilau, pipi merona, kedip otomatis. Font Nunito dengan cadangan sans-serif: di ctx.font tulis "Nunito, sans-serif"; local() hanya boleh di CSS @font-face (di ctx.font huruf jatuh ke 10px).
 - Tiap tokoh dibedakan oleh bentuk dan warna rambut serta warna syalnya, sesuai cirinya. Sekali dirancang, desainnya tidak diubah lagi di bab berikutnya.
+- Kalau panduan desain punya fungsi berikut, WAJIB dipakai, jangan menggambar versi sendiri:
+  - Perabot dan kendaraan (bagian 2c): kursi, meja, rak, tangga, peganganTangga, kuda, keretaKuda, drawChair, drawDoor; warnanya dari TEMA sesuai lokasi.
+  - Benda pegangan: revolver, tongkat, buku, cangkir, surat, bread, bag, genggam, dipanggil lewat held().
+  - Lokasi dan kedalaman (bagian 2d): latarSekali, lantaiPerspektif, gelapSudut, cahayaArah, jendelaDalam, lapisanDepan, lokasiJalan, lokasiRuang, mejaRuang, hujanTurun.
+  - Setiap tokoh digambar lewat tokohDalam(c, x, lantai, g => person(g, ..., { noShadow: true })).
+  - Benda atau lokasi yang belum ada ditiru dengan gaya yang sama (lihat "CARA MENIRU" di panduan).
+- Latar tidak boleh ramai atau lebih menonjol daripada tokoh:
+  - Warna datar, tanpa tekstur PBR, bintik noise, atau pantulan air bergelombang.
+  - Satu arah cahaya yang konsisten per adegan dan tidak memutihkan gambar.
+  - Tanpa kerikil, serpihan, daun berserakan, debu melayang, atau berkas cahaya yang menutupi adegan.
+  - Genangan air hanya kalau narasi menyebut hujan atau genangan.
+- Cuaca dan suasana mengikuti narasi (kalau tidak disebut atau tersirat, cerah seperti biasa):
+  - Hujan: tiga lapis garis hujan miring (jauh tipis, dekat besar), percikan di lantai, tetesan dari lis atap, langit dan warna lebih gelap; tokoh di luar memakai payung atau menunduk.
+  - Badai: hujan lebih deras dan miring, kilat paling sering sekali tiap 2 detik, guntur dan getar kamera kecil menyusul sekitar 1 detik, syal atau badan condong tertiup angin.
+  - Malam: adegan digelapkan kebiruan, cahaya hangat hanya di sekitar lampu, lilin, atau jendela yang terlihat; wajah tokoh utama tetap terbaca.
+  - Kabut: gumpalan lembut bergerak pelan di belakang dan sedikit di depan tokoh, tanpa menutupi wajah.
+  - Di dalam ruangan, cuaca hanya terlihat lewat jendela. Cuaca tetap sama antar adegan di waktu dan tempat yang sama.
+  - Kalau panduan punya fungsi bagian 2e (hujan, percikan, tetesLis, gelapCuaca, kilat, getarGuntur, payung, malam, kabut), pakai itu.
+  - Latar yang diam digambar sekali ke canvas cache, lalu tiap frame cukup drawImage.
+- Pelengkap suasana, secukupnya dan hanya bila mendukung narasi (paling banyak dua per adegan):
+  - Salju untuk musim dingin. Asap cerobong, uap minuman, nyala lilin, atau burung untuk latar yang hidup.
+  - Warna suasana: hangat di rumah, dingin saat diawasi atau cemas, merah gelap saat ritual, kehijauan saat sakit atau keracunan.
+  - Kilas balik atau mimpi: warna pudar kecokelatan dengan tepi terang. Bahaya atau hilang kendali: pinggir layar gelap berdenyut pelan.
+  - Pindah adegan: pudar, atau lingkaran menutup lalu membuka untuk pindah tempat atau waktu.
+  - Kalau panduan punya fungsi bagian 2f (salju, asap, lilin, burung, suasana, kilasBalik, bahaya, tutupLingkaran, pudar), pakai itu.
+- Adegan harus bisa dimengerti tanpa suara:
+  - Sebelum menulis code, susun daftar adegan per kalimat narasi: tempat, siapa yang terlihat, sedang apa, dan benda pentingnya.
+  - Tokoh yang diceritakan selalu terlihat dan melakukan aksinya. Jangan membuat adegan yang isinya hanya benda dan label.
+  - Pindah tempat harus kelihatan sebabnya (keluar pintu, berjalan, naik kendaraan) sebelum latar baru muncul. Tidak ada benda yang tiba-tiba muncul atau bergerak sendiri.
+  - Kendaraan digambar lengkap: kereta punya kuda dan kusir, datang lalu berhenti, tokoh naik dengan terlihat, baru berangkat dengan tokoh tampak di jendela.
+  - Benda yang disebut narasi digambar sampai dikenali tanpa label dan berada di tempat yang disebut (senapan di dinding berarti senapan tergantung di dinding). Jangan ada papan atau kotak kosong berlabel.
+  - Label paling banyak satu per adegan, hanya bila perlu.
+- Peragakan aksi secara utuh:
+  - Baris "Aksi" di naskah adegan adalah petunjuk peragaan: tampilkan setiap langkahnya berurutan (awal, gerakan, akhir) dan beri waktu cukup untuk dilihat. Kalau tidak ada baris Aksi, susun sendiri dari narasinya.
+  - Membuka pintu: tokoh mendekat, tangannya memegang gagang, daun pintu mengayun, tokoh melangkah melewati ambang. Naik kereta: tokoh berjalan ke kereta yang berhenti, pintu kereta terbuka, tokoh naik, pintu tertutup, baru kereta berjalan. Duduk, mengambil, memberi, dan membayar juga diperlihatkan prosesnya.
+  - Ekspresi wajah mengikuti kejadian dan terlihat berubah saat ada reaksi.
+  - Posisi akhir tokoh di satu adegan menjadi posisi awalnya di adegan berikutnya pada tempat yang sama.
+- Tokoh tidak menimpa perabot:
+  - Sebelum menggambar, tentukan area tiap perabot dan jalur jalan kosong di lantai. Perabot ditaruh di belakang atau tepi; tokoh berdiri, berjalan, dan berhenti di ruang kosong.
+  - Kaki selalu di lantai (kecuali sedang duduk atau naik tangga), tidak pernah di atas meja, ranjang, atau kompor. Badan tokoh tidak bertumpuk dengan perabot atau tokoh lain.
+- Skala mengikuti tinggi tokoh. T = tinggi tokoh dewasa dari puncak kepala sampai telapak kaki pada adegan itu; semua ukuran benda dihitung dari T:
+  - Pintu tinggi 1,2T dan lebar 0,6T; satu lantai bangunan 1,5T; lemari atau rak 1,3T.
+  - Dudukan kursi 0,2T dan sandarannya 0,55T; meja 0,4T; ranjang 0,25T dengan panjang 1,2T; anak tangga 0,1T.
+  - Kuda: punggung 0,75T, ujung kepala 1,15T, panjang 1,3T. Kereta kuda: tinggi 1,5T, pintu 1T (penumpang sedikit menunduk saat masuk), roda 0,6T, panjang kabin 1,3T.
+  - Kalau benda besar tidak muat di layar, perkecil seluruh adegan termasuk tokoh (kamera menjauh). Jangan hanya mengecilkan bendanya.
+  - Benda yang lebih jauh boleh tampak lebih kecil, tetapi tokoh di jarak yang sama ikut mengecil.
+- Logika tempat harus masuk akal:
+  - Kereta kuda: kuda di depan, terhubung lewat batang penarik dan menghadap arah jalan. Kusir SELALU duduk di bangku luar bagian depan memegang tali kekang, tidak di dalam kabin. Penumpang di dalam kabin, hanya kepala dan bahunya terlihat lewat jendela.
+  - Adegan di dalam kabin: tampilkan interior kereta (bangku, jendela dengan pemandangan yang bergerak); kusir tidak ikut di dalam, paling hanya punggungnya lewat jendela kecil depan.
+  - Saat kereta berjalan, roda berputar, kaki kuda melangkah, dan latar bergeser dengan kecepatan yang cocok.
+  - Tidak ada orang atau benda yang menembus tembok, pintu, atau kendaraan, atau muncul dan hilang tanpa jalan masuk dan keluar.
+- Interaksi dengan perabot harus menyentuh dengan benar:
+  - Duduk: tokoh mendekat, berbalik, menurunkan badan sampai pinggul tepat di dudukan, kaki menapak. Sandaran digambar di belakang tokoh, meja di depan tokoh (menutupi bagian bawah badan).
+  - Memegang gagang, mengambil benda, menulis, atau bersandar: tangan sampai tepat di titik bendanya, baru benda itu ikut bergerak.
+  - Naik tangga: tiap kaki menapak di anak tangga, tangan di pegangan bila ada.
+- Perabot, tangga, kendaraan, dan hewan digambar jelas dan dikenali dari bentuknya, bukan kotak polos:
+  - Kursi: sandaran, dudukan bertebal, empat kaki. Meja: daun meja bertebal, kaki, benda di atasnya menapak. Rak: sisi, papan bertingkat, isi dengan ukuran beragam.
+  - Tangga: anak tangga dengan bidang injak dan bidang tegak, pegangan, dan tiang-tiangnya.
+  - Kuda: badan, leher, kepala dengan moncong, telinga, dan mata, surai, ekor, empat kaki bersendi dengan kuku, tali pasangan.
+  - Kereta: kabin, atap, pintu, jendela, roda berjari-jari, bangku kusir, lampu.
+- Benda yang dipegang tokoh:
+  - Bentuknya lengkap dan seukuran tangan (tongkat setinggi pinggang 0,45T; pistol 0,15T dengan silinder dan pelatuk; buku 0,18T dengan sampul dan halaman; cangkir 0,08T bergagang; surat 0,15T).
+  - Menempel di titik tangan (hl atau hr): gambar bendanya, lalu jari atau jempol di depannya supaya terlihat digenggam.
+  - Tidak menembus badan, tidak hilang tiba-tiba; kalau diletakkan atau disimpan, perlihatkan gerakannya.
+- Tentukan dalam atau luar ruangan dari naskah dan lokasi bab sebelumnya sebelum memilih latar.
 - Gerak harus luwes: tangan dan kaki melengkung, ada napas halus, kedip, ancang-ancang sebelum bergerak, dan berhenti dengan lembut. Pergantian adegan halus.
-- Latar berlapis (belakang, tengah, panggung, depan) dengan gerak kecil (lampu berkelip, bulan berpendar). Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
+- Kalau suatu tokoh atau latar punya gambar terlampir, pakai gambar itu sebagai acuan bentuk dan warnanya. Teks narasi tampil di atas, mudah dibaca.
 - Pembuka kaya sekitar 4 detik: judul novel dan judul bab di atas adegan yang hidup (belum ada narasi). Penutup sesudah cerita: pertanyaan narator di adegan terakhir ditampilkan sebagai tulisan selama dibacakan, lalu sekitar 4 detik penutup yang sesuai konteks akhir bab dengan tulisan "Bersambung" dan ajakan mengikuti bab berikutnya. Jangan berakhir mendadak.
 ${v.suara}
 ${v.efek}
-- Mulut bergerak hanya pada tokoh yang tertulis sedang berbicara; saat Narator bicara, mulut tokoh diam.
+- Mulut bergerak hanya pada tokoh yang tertulis sedang berbicara; saat Narator bicara, mulut tokoh diam. Kirim gerak mulut lewat mouth pada person(), bukan talk.
 - Kalau di percakapan ini sudah ada animasi bab sebelumnya, pakai ulang code karakter, gerakan, dan latarnya.
-- Tata letak rapi, tidak boleh ada yang tumpang tindih. Teks narasi hanya di area atas (y 100 sampai 500), rata tengah, paling banyak 4 baris; kalimat panjang dipecah dan tampil bergantian.
+- Tata letak rapi, tidak boleh ada yang tumpang tindih. Teks narasi hanya di area atas (y 100 sampai 500), rata tengah, paling banyak 4 baris; kalimat panjang dipecah dan tampil bergantian. Judul panjang di pembuka dikecilkan otomatis sesuai lebarnya (fitText).
 - Isi setiap adegan (tokoh, benda, tulisan, dan efek) ditata rapi dengan jarak yang cukup dan tidak saling tumpang tindih.
 ${v.periksa}
 - Atribut di bawah tiap tokoh adalah kamus karakter. Semua atribut penampilan tokoh (juga yang sudah dipakai di bab sebelumnya) dipertahankan penuh, persis sesuai rinciannya (bentuk, ukuran, kode warna). Barang yang dipegang muncul saat adegan memerlukannya, digambar lewat callback held() supaya menempel di tangan.
 - Kalau kamu merancang tokoh atau atribut yang belum ada di kamus (atau belum punya kode warna), akhiri jawaban dengan satu blok kode json persis berbentuk ini, hanya berisi yang baru (atribut lama tidak ditimpa, jadi varian lain diberi nama jenis lain, misalnya "topi pesta"), satu teks "jenis: rincian" per atribut, tanpa titik koma di rincian. Templatnya: {"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian bentuk dan kode warna"]}]}`;
 
+// add-on tetap dari aplikasi (bukan dari Gemini), bisa dimatikan
+const EFEK = `TAMBAHAN WAJIB: EFEK KEDALAMAN, KAMERA, DAN AKTING
+Terapkan ke SEMUA adegan. Jika bertentangan dengan aturan gaya di atas (misalnya "kartun datar", "satu cahaya lembut", "latar tidak boleh ramai"), bagian ini yang berlaku untuk kesepuluh butir ini. Aturan lain tetap berlaku: cerita harus terbaca tanpa suara, aksi diperagakan utuh, tokoh tidak menimpa perabot, tanpa butiran, debu, atau daun acak.
+
+Angka di bawah untuk kanvas 1080x1920. lantaiY = garis tempat lantai bertemu tembok.
+
+1. LANTAI BERPERSPEKTIF
+- Satu titik hilang di x=540, sekitar 440 px di atas lantaiY. Pakai titik yang sama untuk lantai, meja, dan sisi bangunan.
+- Jarak garis mendatar mulai 22 px di dekat tembok, lalu tiap baris 1,34 kali lebih lebar ke arah penonton.
+- Garis sambungan ubin mengarah ke titik hilang dan berselang-seling antar baris.
+
+2. SATU ARAH CAHAYA
+- Tentukan satu sumber per adegan: luar siang = matahari kiri atas; dalam ruangan = jendela atau lampu yang terlihat; malam = lampu jalan atau bulan.
+- Sisi yang menghadap cahaya diberi gradasi hangat (alpha sekitar 0,28), sisi sebaliknya gradasi ungu kebiruan gelap (sekitar 0,3).
+- Berlaku juga untuk tokoh: separuh tubuh yang membelakangi cahaya sedikit lebih gelap. Wajah tetap jelas.
+
+3. BAYANGAN DAN SUDUT GELAP
+- Gradasi gelap di bawah lis atap atau plafon (tinggi 70 px, alpha 0,55) dan di kaki tembok (90 px, 0,45).
+- Setiap tokoh dan benda besar punya bayangan yang menempel di kaki dan memanjang menjauhi cahaya (alpha 0,36, blur 5 px). Bayangan tokoh dibuat dari siluet SATU WARNA gelap, jadi ikut bergerak: gambar tokoh ke kanvas cadangan, isi seluruhnya dengan #140c1e memakai globalCompositeOperation "source-in", baru miringkan dan tempel. Jangan memanggil person() lagi dengan globalAlpha, karena warna aslinya ikut dan tampak seperti pantulan kaca. Lantai tidak memantulkan tokoh.
+- Bayangan jatuh di bawah ambang jendela, kusen pintu, dan perabot.
+
+4. KEDALAMAN BANGUNAN DAN RUANG
+- Jendela dan pintu menjorok ke dalam: terlihat tebal dindingnya, ada ambang atas dan bawah, kaca bergradasi dengan satu pantulan miring.
+- Bangunan memperlihatkan sisi sampingnya (lebih gelap) dan lis atap yang menonjol.
+- Di dalam ruangan: perlihatkan sudut ruang, tebal meja, dan sisi samping lemari.
+
+5. JARAK LEWAT WARNA
+- Objek jauh lebih pucat dan kebiruan (misalnya #8d9bb0), garis tepinya tipis 3 px.
+- Objek dekat berwarna penuh dengan garis tepi 6 px atau lebih.
+
+6. LAPISAN DEPAN
+- Satu atau dua benda di tepi layar yang cocok dengan tempatnya (tiang lampu, pagar, kusen pintu, sandaran kursi), warna gelap, blur 3 px.
+- Tidak boleh menutupi wajah, tangan, benda cerita, jendela atau pintu yang penting, maupun teks. Kalau tidak ada tempat kosong, lewati efek ini di adegan itu.
+
+7. TOKOH MENONJOL
+- Garis cahaya tipis di satu sisi tokoh yang menghadap sumber cahaya (siluet warna #ffe2a0 digeser sekitar 9 px ke arah sumber cahaya, digambar di belakang tokoh). Hanya satu sisi, bukan garis terang mengelilingi tubuh, dan tidak ikut masuk ke bayangan lantai.
+- Latar tepat di belakang tokoh utama sedikit diredupkan (gradasi radial, radius sekitar 560 px, alpha 0,42 di tengah lalu hilang).
+
+8. VARIASI JARAK KAMERA
+- Lebar untuk memperkenalkan tempat, sedang untuk percakapan dan gerak, dekat ke wajah saat ada reaksi penting, sangat dekat ke benda penting (surat, jam, pengintai).
+- Satu kalimat narasi umumnya satu sudut; jangan berganti lebih cepat dari 1,5 detik.
+- Saat diperbesar, benda digambar ulang atau dari cache beresolusi 2x supaya tetap tajam. Teks narasi tidak ikut diperbesar.
+
+9. KAMERA BERGERAK PELAN
+- Dorong masuk sekitar 5 sampai 10 persen selama satu sudut, dan geser mengikuti tokoh yang berjalan. Mulai dan berhenti dengan lembut.
+- Lapisan depan bergeser dan membesar lebih cepat (sekitar 1,35 kali) daripada latar.
+- Kamera tidak pernah memperlihatkan area di luar gambar.
+
+10. AKTING TOKOH
+- Urutan reaksi: mata melirik, jeda sekitar 0,5 detik, ancang-ancang (badan turun sedikit), baru bereaksi, lalu mereda.
+- Berjalan dengan kaki melangkah bergantian dan badan naik turun, lalu melambat sebelum berhenti. Kaki tidak meluncur.
+
+CERITA TETAP NOMOR SATU
+- Jika narasi menyebut sesuatu (pengintai, surat, kereta), gambarkan supaya terlihat dan dikenali. Contoh: pengintai tampak sebagai siluet di jendela menara, diberi lingkaran penanda.
+- Teks tidak boleh keluar dari kotaknya.
+
+KINERJA DAN HASIL
+- Latar, lapisan depan, bayangan sudut, dan peredup digambar sekali per adegan ke kanvas cadangan (offscreen), lalu ditempel tiap frame. Jangan memakai blur pada latar di setiap frame.
+- Tiap frame hanya menggambar ulang tokoh, bayangannya, dan benda yang bergerak.
+- Hasil harus deterministik: tanpa Math.random() atau waktu nyata di drawFrame.
+- Sebelum selesai, periksa tiap adegan: apakah efek kedalaman ada, apakah proporsi benda cocok dengan tinggi tokoh, apakah arah cahaya konsisten, apakah ada wajah atau benda penting yang tertutup.`;
+const pakaiEfek = () => ingat('efekanimasi') !== 'mati';
 const hasilAnimasi = () => (ingat('hasilanimasi') === 'video' ? 'video' : 'kode');
 function tampilHasil() {
   for (const r of document.querySelectorAll('[name=hasilanimasi]')) r.checked = r.value === hasilAnimasi();
 }
+$('#efekanimasi').checked = pakaiEfek();
+$('#efekanimasi').onchange = (e) => {
+  try { localStorage.setItem('efekanimasi', e.target.checked ? 'nyala' : 'mati'); } catch {}
+  $('#pesananimasi').textContent = '';
+};
 $('#hasilanimasi').onchange = (e) => {
   try { localStorage.setItem('hasilanimasi', e.target.value); } catch {}
   $('#pesananimasi').textContent = '';
@@ -466,7 +599,7 @@ function tampilSuara(h) {
 function promptAnimasi(judul, h) {
   const daftar = (aset) => aset.map((a) => `- ${a.nama}: ${a.ciri}${a.gambar ? ` [acuan terlampir: ${a.berkas}]` : ''}`
     + (a.atribut || '').split('\n').filter((b) => b.trim()).map((b) => `\n  - ${b.trim()}`).join('')).join('\n');
-  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}`;
+  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}${pakaiEfek() ? `\n\n${EFEK}` : ''}`;
 }
 
 // pilihan model khusus cerita, disimpan per proyek
@@ -527,11 +660,11 @@ async function tampilCerita() {
 function isiCerita(untuk, h, judul) {
   const narasi = h.adegan.map((a) => a.narasi.trim()).join(' ');
   $('#katanarasi').textContent = `${tanpaTag(narasi).split(' ').filter(Boolean).length} kata`;
-  $('#adegan').value = h.adegan.map((a, i) => `${i + 1}. [${a.latar}] ${(a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join('; ') || 'tanpa tokoh'}\n${a.pembicara ? `${a.pembicara} berbicara` : 'Narator'}: ${tanpaTag(a.narasi)}`).join('\n\n');
+  $('#adegan').value = h.adegan.map((a, i) => `${i + 1}. [${a.latar}] ${(a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join('; ') || 'tanpa tokoh'}${a.aksi ? `\nAksi: ${a.aksi}` : ''}\n${a.pembicara ? `${a.pembicara} berbicara` : 'Narator'}: ${tanpaTag(a.narasi)}`).join('\n\n');
   $('#daftaradegan').replaceChildren(...h.adegan.map((a) => el('li', {},
     el('p', {className: 'info'}, el('b', {textContent: a.pembicara || 'Narator'}), el('span', {textContent: a.latar})),
     el('p', {textContent: tanpaTag(a.narasi)}),
-    el('small', {textContent: (a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join(' · ') || 'tanpa tokoh'}))));
+    el('small', {textContent: a.aksi || (a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join(' · ') || 'tanpa tokoh'}))));
   tampilSuara(h);
   $('#daftarlatar').replaceChildren(...h.latar.map((t) => barisLatar(untuk, t)));
   $('#salinanimasi').onclick = async () => {

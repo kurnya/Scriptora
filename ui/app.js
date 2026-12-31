@@ -63,12 +63,31 @@ function baris(b) {
   const m = b.judul.match(/^Chapter\s+(\d+)\s*[-:–]?\s*(.*)$/i);
   const tombol = el('button', {className: 'baris', title: b.judul, onclick: () => pilih(b, tombol)},
     el('span', {className: 'no', textContent: m ? m[1] : '–'}), el('span', {className: 'jd', textContent: m ? m[2] || b.judul : b.judul}), el('small', {textContent: tandaBab(b)}));
-  const centang = el('input', {type: 'checkbox', className: 'pilih', value: b.stem, ariaLabel: `Pilih ${b.judul}`, onchange: hitung});
+  const centang = el('input', {type: 'checkbox', className: 'pilih', value: b.stem, ariaLabel: `Pilih ${b.judul}`, onchange: hitung, onclick: pilihRentang});
   const e = el('div', {className: 'deret'}, centang, tombol);
   e.dataset.cari = b.judul.toLowerCase();
   b.tombol = tombol; bar.set(b.stem, b);
   return e;
 }
+
+// Shift+klik: semua bab antara klik sebelumnya dan yang ini ikut (yang disembunyikan pencarian dilewati)
+let terakhirCentang = null;
+function pilihRentang(e) {
+  const c = e.target;
+  if (e.shiftKey && terakhirCentang) {
+    const semua = [...document.querySelectorAll('#daftarbab .deret:not([hidden]) .pilih')];
+    const a = semua.indexOf(terakhirCentang), z = semua.indexOf(c);
+    if (a >= 0) semua.slice(Math.min(a, z), Math.max(a, z) + 1).forEach((x) => { x.checked = c.checked; });
+    hitung();
+  }
+  terakhirCentang = c;
+}
+
+$('#hapuscentang').onclick = () => {
+  document.querySelectorAll('#daftarbab input[type=checkbox]').forEach((c) => { c.checked = false; });
+  terakhirCentang = null;
+  hitung();
+};
 
 async function pilih(b, tombol) {
   aktif = b.stem;

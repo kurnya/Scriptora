@@ -22,4 +22,7 @@ assert.match(tujuan.kabar({...studio, url: 'https://lain.example/a.wav'}, 'Ch 1'
 const terisolasi = {url: 'blob:null/083a04bf', mime: 'audio/wav', filename: 'Generated Audio.wav'};
 assert.equal(tujuan(terisolasi, 'Ch 1/Bagian 1', true), 'Scriptora/Ch 1/Ch 1 Bagian 1.wav');
 assert.equal(tujuan(terisolasi, 'Ch 1/Bagian 1', false), null);
-console.log('uji_latar OK');
+tujuan.batasi(new Promise(() => {}), 10, 'mengisi teks')
+  .then(() => assert.fail('harus ditolak'), (e) => assert.match(e.message, /mengisi teks/))
+  .then(async () => assert.equal(await tujuan.batasi(Promise.resolve(1), 1000, 'x'), 1))
+  .then(() => console.log('uji_latar OK'));

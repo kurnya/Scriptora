@@ -108,6 +108,8 @@ article{padding-right:96px}
 #cerita #hasilanimasi label:has(:checked){border-color:var(--accent);background:var(--soft)}
 #hasilanimasi input{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:2px 0 0;accent-color:var(--accent)}
 #hasilanimasi b{display:block}
+#cerita label:has(>#efekanimasi){flex-direction:row;flex-wrap:nowrap;gap:10px;align-items:flex-start;margin-top:12px}
+#cerita label input#efekanimasi{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:2px 0 0}
 #cerita #hasilanimasi small{color:var(--muted);font-size:12px}
 #kunci li,#model li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
 #kunci li:first-child,#model li:first-child{border-top:0}

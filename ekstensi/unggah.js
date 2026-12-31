@@ -41,6 +41,7 @@ function pasangUnggah() {
     } catch (e) { pesan.textContent = e.message; }
     tombol.disabled = false;
   };
+  chrome.runtime.onMessage.addListener((m) => { if (m.langkah && tombol.disabled) pesan.textContent = `Mengunggah: ${m.langkah}…`; });
   kotak.append(pesan, tombol);
   document.body.append(kotak);
   if (otomatisUnggah) {

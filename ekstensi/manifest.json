@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Scriptora untuk AI Studio",
-  "version": "1.10",
+  "version": "1.13",
   "description": "Mengisi AI Studio, menamai unduhan suara, dan mengisi halaman upload YouTube/TikTok dari Scriptora. Run dan Posting tetap ditekan sendiri.",
   "icons": {
     "32": "32x32.png",
