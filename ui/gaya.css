@@ -289,7 +289,16 @@ button:not(:disabled):active{transform:translateY(1px)}
 .lipat>summary{cursor:pointer}
 .lipat>summary h2{display:inline}
 .lipat[open]>summary{margin-bottom:8px}
-#kartuprompt>summary .judulkartu{display:inline-flex;width:calc(100% - 24px);vertical-align:middle;margin:0}
+/* segitiga bawaan tidak sejajar dengan judul di baris yang punya tombol: digambar sendiri di depan judul */
+#kartuprompt>summary{list-style:none}
+#kartuprompt>summary::-webkit-details-marker{display:none}
+#kartuprompt>summary .judulkartu{margin:0}
+#kartuprompt>summary h2::before{content:'▶';display:inline-block;width:20px;font-size:11px;vertical-align:1px}
+#kartuprompt[open]>summary h2::before{content:'▼'}
+#carasalin{border:0;margin:10px 0 0;padding:0;display:grid;gap:8px;min-width:0}
+#carasalin legend{font-weight:600;padding:0;margin-bottom:8px}
+#cerita #carasalin label{flex-direction:row;flex-wrap:nowrap;gap:10px;align-items:flex-start}
+#carasalin input{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:2px 0 0;accent-color:var(--accent)}
 .judulkartu{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
 #cerita .judulkartu h2{margin:0}
 .bantuan>summary{cursor:pointer;font-size:13px;color:var(--accent)}

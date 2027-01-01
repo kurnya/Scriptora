@@ -402,14 +402,14 @@ ${v.periksa}
 
 // add-on tetap dari aplikasi (bukan dari Gemini), tiap butir bernomor bisa dipilih sendiri
 const EFEK = `TAMBAHAN WAJIB: EFEK KEDALAMAN, KAMERA, DAN AKTING
-Terapkan ke SEMUA adegan. Jika bertentangan dengan aturan gaya di atas (misalnya "kartun datar", "satu cahaya lembut", "latar tidak boleh ramai"), bagian ini yang berlaku untuk butir-butir di bawah. Aturan lain tetap berlaku: cerita harus terbaca tanpa suara, aksi diperagakan utuh, tokoh tidak menimpa perabot, tanpa butiran, debu, atau daun acak.
+Terapkan ke SEMUA adegan. Jika bertentangan dengan aturan gaya di atas (misalnya "kartun datar", "satu cahaya lembut", "latar tidak boleh ramai"), bagian ini yang berlaku untuk butir-butir di bawah. Contoh benda di dalamnya hanya contoh: selalu ikuti tempat, waktu, dan benda tiap adegan. Aturan lain tetap berlaku: cerita harus terbaca tanpa suara, aksi diperagakan utuh, tokoh tidak menimpa perabot, tanpa butiran, debu, atau daun acak.
 
 Angka di bawah untuk kanvas 1080x1920. lantaiY = garis tempat lantai bertemu tembok.
 
 1. LANTAI BERPERSPEKTIF
 - Satu titik hilang di x=540, sekitar 440 px di atas lantaiY. Pakai titik yang sama untuk lantai, meja, dan sisi bangunan.
 - Jarak garis mendatar mulai 22 px di dekat tembok, lalu tiap baris 1,34 kali lebih lebar ke arah penonton.
-- Garis sambungan ubin mengarah ke titik hilang dan berselang-seling antar baris.
+- Garis sambungan (ubin, papan, atau batu jalan, sesuai tempatnya) mengarah ke titik hilang dan berselang-seling antar baris.
 
 2. SATU ARAH CAHAYA
 - Tentukan satu sumber per adegan: luar siang = matahari kiri atas; dalam ruangan = jendela atau lampu yang terlihat; malam = lampu jalan atau bulan.
@@ -453,20 +453,25 @@ Angka di bawah untuk kanvas 1080x1920. lantaiY = garis tempat lantai bertemu tem
 - Berjalan dengan kaki melangkah bergantian dan badan naik turun, lalu melambat sebelum berhenti. Kaki tidak meluncur.
 
 11. PROCEDURAL MODELING
-- Dinding batu dan ubin dibuat dari perulangan: tiap batu beda ukuran celah, warna, sudut, dan sesekali retak. Pakai acak berbenih dari nomor batu, bukan Math.random().
-- Pola menempel pada tempatnya: ikut bergeser bersama dinding dan lantai. Kalau ada, pakai dindingBatu() dan lantaiJalan() dari panduan bagian 2h.
+- Permukaan berulang (papan kayu, batu, bata, ubin, genteng, jalan batu, isi rak) dibuat dari perulangan, dan tiap potongan sedikit berbeda ukuran, warna, atau cacatnya. Bahan dan warnanya mengikuti tempat itu di daftar LATAR.
+- Pakai acak berbenih dari nomor potongan, bukan Math.random(). Pola menempel pada bendanya dan ikut bergeser bersamanya.
+- Permukaan yang memang polos (plester, cat, langit) tetap polos. dindingBatu() dan lantaiJalan() dari panduan 2h hanya untuk dinding dan lantai batu; untuk bahan lain, tiru caranya.
 
 12. PBR MATERIAL
-- Tiruan di canvas 2D: tepi batu timbul (garis terang di atas, gelap di bawah), bintik halus yang menempel di permukaan, dan pantulan lampu yang lembut di lantai lembap.
-- Yang dipantulkan hanya cahaya lampu, bukan tokoh.
+- Tiap bahan tampil sesuai sifatnya: kayu berserat dan agak mengilap, batu kasar bertepi timbul, logam berpantulan tajam, kain dan kertas tanpa kilap, kaca bening dengan satu pantulan miring.
+- Tiruan di canvas 2D dan menempel pada permukaan. Lantai basah atau mengilap hanya bila tempatnya memang begitu, dan hanya memantulkan cahaya, bukan tokoh.
 
 13. INSTANCING
-- Satu fungsi gambar dipakai berulang untuk detail latar (pipa, penyangga, lampu, kerikil) dengan variasi kecil.
-- Detail tidak boleh ramai di belakang wajah tokoh.
+- Benda yang muncul berulang di tempat itu (misalnya buku di rak, jendela gedung, tiang pagar, kursi kedai, lampu jalan) digambar dengan satu fungsi, dipakai berkali-kali dengan variasi kecil.
+- Tempat umum (pasar, alun-alun, jalan kota, kedai, stasiun) tidak boleh sepi: tampilkan 3 sampai 6 figuran dari satu fungsi, berbeda tinggi, warna syal, topi, dan kecepatan. Pakai figuran di panduan (pedagang, warga, pengamen, anak-anak) bila cocok.
+- Figuran beraktivitas sesuai tempatnya: lalu-lalang dua arah, menawar dagangan, memikul barang, menyapu, mengobrol, minum. Kaki tidak meluncur, dan gerak mereka tidak serempak.
+- Figuran berada di belakang tokoh utama, yang lebih jauh lebih kecil dan pucat, tidak menutupi wajah, aksi, atau benda cerita, dan mulutnya tidak bergerak. Saat kembali ke tempat yang sama, orangnya tetap sama.
+- Tempat pribadi atau rahasia, dan tempat yang menurut narasi lengang, tetap sepi. Jangan menambah benda atau orang hanya demi efek.
 
 14. PRACTICAL LIGHT
-- Untuk adegan gelap (lorong, bawah tanah, malam): lampu yang terlihat di gambar menjadi sumber cahayanya. Gelapkan adegan dengan globalCompositeOperation "multiply", lalu beri kolam cahaya hangat di sekitar tiap lampu dan di lantai di bawahnya.
-- Tokoh mendapat bayangan menjauhi lampu. Wajah tetap terang dan terbaca di layar HP.
+- Untuk adegan yang memang gelap atau remang: sumber cahayanya benda yang terlihat di tempat itu (lampu gas, lilin, perapian, lampu jalan, jendela). Gelapkan adegan dengan globalCompositeOperation "multiply", lalu beri kolam cahaya sesuai warna sumbernya di sekitarnya.
+- Adegan siang atau terang tidak digelapkan; lewati efek ini di adegan itu.
+- Tokoh mendapat bayangan menjauhi sumber cahaya. Wajah tetap terang dan terbaca di layar HP.
 
 CERITA TETAP NOMOR SATU
 - Jika narasi menyebut sesuatu (pengintai, surat, kereta), gambarkan supaya terlihat dan dikenali. Contoh: pengintai tampak sebagai siluet di jendela menara, diberi lingkaran penanda.
@@ -519,6 +524,12 @@ tampilEfek(efekDipilih());
 $('#kartuprompt').open = ingat('promptbuka') === 'ya';
 $('#kartuprompt').ontoggle = () => {
   try { localStorage.setItem('promptbuka', $('#kartuprompt').open ? 'ya' : 'tidak'); } catch {}
+};
+tampilCaraSalin();
+$('#carasalin').onchange = (e) => {
+  try { localStorage.setItem('carasalin', e.target.value); } catch {}
+  tampilCaraSalin();
+  $('#pesananimasi').textContent = '';
 };
 $('#hasilanimasi').onchange = (e) => {
   try { localStorage.setItem('hasilanimasi', e.target.value); } catch {}
@@ -603,10 +614,14 @@ function susunSuara(adegan, gayaNarator) {
   return bagian;
 }
 
+// nama folder unduhan (ekstensi dan ekspor prompt): nomor chapter, atau nama berkas bab bila judulnya tanpa nomor
+function namaBabUnduhan(stem) {
+  const nomor = bar.get(stem)?.judul.match(/^Chapter\s+(\d+)/i)?.[1];
+  return nomor ? `Ch ${nomor}` : stem;
+}
+
 function tampilSuara(h) {
-  // nama unduhan di ekstensi: nomor chapter, atau nama berkas bab bila judulnya tanpa nomor
-  const nomor = bar.get(ceritaStem)?.judul.match(/^Chapter\s+(\d+)/i)?.[1];
-  const namaBab = nomor ? `Ch ${nomor}` : ceritaStem;
+  const namaBab = namaBabUnduhan(ceritaStem);
   const namaSuara = (siapa) => (siapa ? h.tokoh.find((x) => x.nama.toLowerCase() === siapa.toLowerCase())?.suara || '' : narator());
   const suara = (siapa) => `${siapa || 'Narator'} (${namaSuara(siapa) || 'suara bawaan'})`;
   const salin = (label, teks) => el('button', {textContent: label, onclick: async (e) => {
@@ -666,11 +681,22 @@ function tampilSuara(h) {
       el('small', {textContent: `Style: ${b.gaya}`}))))));
 }
 
+const perintahBaca = (nama) => `Baca SELURUH berkas "${nama}" yang saya lampirkan, dari baris pertama sampai penanda === AKHIR PROMPT ===, lalu kerjakan isinya sebagai instruksi saya. Jangan hanya membaca sebagian atau meringkasnya; buka per bagian kalau panjang. Kalau penanda itu tidak terlihat, beri tahu saya sebelum mengerjakan.`;
+
+const naskahAdegan = (h) => h.adegan.map((a, i) => `${i + 1}. [${a.latar}] ${(a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join('; ') || 'tanpa tokoh'}${a.aksi ? `\nAksi: ${a.aksi}` : ''}\n${a.pembicara ? `${a.pembicara} berbicara` : 'Narator'}: ${tanpaTag(a.narasi)}`).join('\n\n');
+function salinSingkat() { return ingat('carasalin') === 'singkat'; }
+const eksporPrompt = (bab, judul, h, tunjukkan) =>
+  invoke('ekspor_prompt', {bab, tunjukkan, isi: `${promptAnimasi(judul, h)}\n\n=== AKHIR PROMPT ===\n`});
+function tampilCaraSalin() {
+  for (const r of document.querySelectorAll('[name=carasalin]')) r.checked = r.value === (salinSingkat() ? 'singkat' : 'lengkap');
+  $('#salinanimasi').textContent = salinSingkat() ? 'Salin prompt singkat' : 'Salin prompt lengkap';
+}
+
 function promptAnimasi(judul, h) {
   const daftar = (aset) => aset.map((a) => `- ${a.nama}: ${a.ciri}${a.gambar ? ` [acuan terlampir: ${a.berkas}]` : ''}`
     + (a.atribut || '').split('\n').filter((b) => b.trim()).map((b) => `\n  - ${b.trim()}`).join('')).join('\n');
   const teks = teksEfek(efekDipilih());
-  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}${teks ? `\n\n${teks}` : ''}`;
+  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${naskahAdegan(h)}${teks ? `\n\n${teks}` : ''}`;
 }
 
 // pilihan model khusus cerita, disimpan per proyek
@@ -731,19 +757,27 @@ async function tampilCerita() {
 function isiCerita(untuk, h, judul) {
   const narasi = h.adegan.map((a) => a.narasi.trim()).join(' ');
   $('#katanarasi').textContent = `${tanpaTag(narasi).split(' ').filter(Boolean).length} kata`;
-  $('#adegan').value = h.adegan.map((a, i) => `${i + 1}. [${a.latar}] ${(a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join('; ') || 'tanpa tokoh'}${a.aksi ? `\nAksi: ${a.aksi}` : ''}\n${a.pembicara ? `${a.pembicara} berbicara` : 'Narator'}: ${tanpaTag(a.narasi)}`).join('\n\n');
+  $('#adegan').value = naskahAdegan(h);
   $('#daftaradegan').replaceChildren(...h.adegan.map((a) => el('li', {},
     el('p', {className: 'info'}, el('b', {textContent: a.pembicara || 'Narator'}), el('span', {textContent: a.latar})),
     el('p', {textContent: tanpaTag(a.narasi)}),
     el('small', {textContent: a.aksi || (a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join(' · ') || 'tanpa tokoh'}))));
   tampilSuara(h);
   $('#daftarlatar').replaceChildren(...h.latar.map((t) => barisLatar(untuk, t)));
+  const stem = ceritaStem;
   $('#salinanimasi').onclick = async (e) => {
     e.preventDefault(); // tombol ada di summary: jangan ikut buka/tutup
     try {
-      await navigator.clipboard.writeText(promptAnimasi(judul, h));
-      $('#pesananimasi').textContent = 'Disalin. Lampirkan berkas suara narasinya.';
-    } catch (e) { $('#pesananimasi').textContent = String(e); }
+      if (salinSingkat()) {
+        // ditulis ulang tiap disalin, supaya isinya sesuai pilihan efek saat ini
+        const nama = await eksporPrompt(namaBabUnduhan(stem), judul, h, true);
+        await navigator.clipboard.writeText(perintahBaca(nama));
+        $('#pesananimasi').textContent = `Disalin singkat. Lampirkan ${nama} (di Downloads\\Scriptora), panduan, dan suara.`;
+      } else {
+        await navigator.clipboard.writeText(promptAnimasi(judul, h));
+        $('#pesananimasi').textContent = 'Disalin lengkap. Lampirkan berkas suara narasinya.';
+      }
+    } catch (x) { $('#pesananimasi').textContent = String(x); }
   };
   $('#pesananimasi').textContent = '';
   if (!judulRender) $('#pesanrender').textContent = '';
@@ -788,8 +822,17 @@ $('#buatcerita').onclick = async () => {
   const untuk = id, stem = ceritaStem;
   cerita.sibuk = `${untuk}/${stem}`;
   tampilCerita();
+  // diambil sekarang: selagi menunggu, pengguna boleh pindah bab atau proyek
+  const judul = bar.get(stem)?.judul || stem, bab = namaBabUnduhan(stem);
   let galat = '';
   try { await proses(`naskah cerita ${bar.get(stem)?.judul || stem}`, 'cerita', () => invoke('buat_cerita', {id: untuk, stem, model: modelCerita})); } catch (e) { galat = String(e); }
+  // txt prompt langsung dibuat begitu cerita jadi
+  if (!galat) {
+    try {
+      const h = await invoke('info_cerita', {id: untuk, stem});
+      if (h.adegan) await eksporPrompt(bab, judul, h, false);
+    } catch (e) { galat = `Txt prompt belum tersimpan: ${e}`; }
+  }
   cerita.sibuk = '';
   await tampilCerita();
   if (galat && id === untuk && ceritaStem === stem) $('#pesancerita').textContent = galat;

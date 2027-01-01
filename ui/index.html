@@ -224,6 +224,10 @@
           <details class="kotak lipat" id="kartuprompt">
             <summary><div class="judulkartu"><h2>Prompt animasi</h2><button class="utama" id="salinanimasi">Salin prompt animasi</button></div><small id="pesananimasi" role="status"></small></summary>
             <p><small>Tempel di Claude, lalu lampirkan berkas suara narasi. Kalau memakai gambar acuan, lampirkan juga dari folder <b>cerita</b> (tombol Buka folder proyek).</small></p>
+            <fieldset id="carasalin"><legend>Yang disalin</legend>
+              <label><input type="radio" name="carasalin" value="lengkap"><span><b>Lengkap</b> seluruh prompt.</span></label>
+              <label><input type="radio" name="carasalin" value="singkat"><span><b>Singkat</b> kalimat pendek; lampirkan berkas txt di Downloads\Scriptora.</span></label>
+            </fieldset>
             <fieldset id="hasilanimasi"><legend>Hasil dari Claude</legend>
               <label><input type="radio" name="hasilanimasi" value="kode"><span><b>Hanya kode</b><small>Zip berisi kode dan suara, dirender di aplikasi ini.</small></span></label>
               <label><input type="radio" name="hasilanimasi" value="video"><span><b>Dengan video</b><small>Claude merender MP4; tambahkan di tab Video.</small></span></label>

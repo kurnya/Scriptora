@@ -720,6 +720,40 @@ fn berkas_cerita(folder: &Path, stem: &str) -> Result<PathBuf, String> {
     Ok(folder.join("cerita").join(format!("{stem}.json")))
 }
 
+/// Letak prompt di bawah Downloads, mengikuti pola ekstensi: Scriptora/Ch 12/Ch 12 Prompt animasi.txt.
+fn letak_prompt(bab: &str) -> PathBuf {
+    let aman: String = bab.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { ' ' }).take(80).collect();
+    let aman = aman.split_whitespace().collect::<Vec<_>>().join(" ");
+    let aman = if aman.is_empty() { "Bab".to_string() } else { aman };
+    Path::new("Scriptora").join(&aman).join(format!("{aman} Prompt animasi.txt"))
+}
+
+/// Prompt animasi disimpan sebagai txt (untuk dilampirkan), lalu ditunjukkan di Explorer bila diminta.
+#[tauri::command(async)]
+pub fn ekspor_prompt(app: AppHandle, bab: String, isi: String, tunjukkan: bool) -> Result<String, String> {
+    let unduhan = app.path().download_dir().map_err(|e| format!("Folder Downloads tidak ditemukan: {e}"))?;
+    let letak = letak_prompt(&bab);
+    let berkas = unduhan.join(&letak);
+    fs::create_dir_all(berkas.parent().unwrap_or(&unduhan)).and_then(|_| fs::write(&berkas, isi))
+        .map_err(|e| format!("Prompt tidak bisa disimpan: {e}"))?;
+    // gagal membuka Explorer bukan gagal ekspor
+    if tunjukkan {
+        let _ = app.opener().reveal_item_in_dir(&berkas);
+    }
+    Ok(letak.file_name().unwrap_or_default().to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod uji_prompt {
+    use std::path::Path;
+
+    #[test]
+    fn letak_mengikuti_ekstensi_dan_tidak_keluar_folder() {
+        assert_eq!(super::letak_prompt("Ch 20"), Path::new("Scriptora/Ch 20/Ch 20 Prompt animasi.txt"));
+        assert_eq!(super::letak_prompt("../.."), Path::new("Scriptora/Bab/Bab Prompt animasi.txt"));
+    }
+}
+
 /// Aset cerita yang dipakai ulang antar bab: daftar (json) dan folder gambarnya.
 fn aset(folder: &Path, jenis: &str) -> Result<(PathBuf, PathBuf), String> {
     let (daftar, gambar) = match jenis {
