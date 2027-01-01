@@ -728,18 +728,14 @@ fn letak_prompt(bab: &str) -> PathBuf {
     Path::new("Scriptora").join(&aman).join(format!("{aman} Prompt animasi.txt"))
 }
 
-/// Prompt animasi disimpan sebagai txt (untuk dilampirkan), lalu ditunjukkan di Explorer bila diminta.
+/// Prompt animasi disimpan sebagai txt (untuk dilampirkan).
 #[tauri::command(async)]
-pub fn ekspor_prompt(app: AppHandle, bab: String, isi: String, tunjukkan: bool) -> Result<String, String> {
+pub fn ekspor_prompt(app: AppHandle, bab: String, isi: String) -> Result<String, String> {
     let unduhan = app.path().download_dir().map_err(|e| format!("Folder Downloads tidak ditemukan: {e}"))?;
     let letak = letak_prompt(&bab);
     let berkas = unduhan.join(&letak);
     fs::create_dir_all(berkas.parent().unwrap_or(&unduhan)).and_then(|_| fs::write(&berkas, isi))
         .map_err(|e| format!("Prompt tidak bisa disimpan: {e}"))?;
-    // gagal membuka Explorer bukan gagal ekspor
-    if tunjukkan {
-        let _ = app.opener().reveal_item_in_dir(&berkas);
-    }
     Ok(letak.file_name().unwrap_or_default().to_string_lossy().into_owned())
 }
 

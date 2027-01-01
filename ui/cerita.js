@@ -685,8 +685,8 @@ const perintahBaca = (nama) => `Baca SELURUH berkas "${nama}" yang saya lampirka
 
 const naskahAdegan = (h) => h.adegan.map((a, i) => `${i + 1}. [${a.latar}] ${(a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join('; ') || 'tanpa tokoh'}${a.aksi ? `\nAksi: ${a.aksi}` : ''}\n${a.pembicara ? `${a.pembicara} berbicara` : 'Narator'}: ${tanpaTag(a.narasi)}`).join('\n\n');
 function salinSingkat() { return ingat('carasalin') === 'singkat'; }
-const eksporPrompt = (bab, judul, h, tunjukkan) =>
-  invoke('ekspor_prompt', {bab, tunjukkan, isi: `${promptAnimasi(judul, h)}\n\n=== AKHIR PROMPT ===\n`});
+const eksporPrompt = (bab, judul, h) =>
+  invoke('ekspor_prompt', {bab, isi: `${promptAnimasi(judul, h)}\n\n=== AKHIR PROMPT ===\n`});
 function tampilCaraSalin() {
   for (const r of document.querySelectorAll('[name=carasalin]')) r.checked = r.value === (salinSingkat() ? 'singkat' : 'lengkap');
   $('#salinanimasi').textContent = salinSingkat() ? 'Salin prompt singkat' : 'Salin prompt lengkap';
@@ -770,9 +770,9 @@ function isiCerita(untuk, h, judul) {
     try {
       if (salinSingkat()) {
         // ditulis ulang tiap disalin, supaya isinya sesuai pilihan efek saat ini
-        const nama = await eksporPrompt(namaBabUnduhan(stem), judul, h, true);
+        const nama = await eksporPrompt(namaBabUnduhan(stem), judul, h);
         await navigator.clipboard.writeText(perintahBaca(nama));
-        $('#pesananimasi').textContent = `Disalin singkat. Lampirkan ${nama} (di Downloads\\Scriptora), panduan, dan suara.`;
+        $('#pesananimasi').textContent = `Disalin singkat. Lampirkan ${nama} dari Downloads\\Scriptora\\${namaBabUnduhan(stem)}, beserta panduan dan suara.`;
       } else {
         await navigator.clipboard.writeText(promptAnimasi(judul, h));
         $('#pesananimasi').textContent = 'Disalin lengkap. Lampirkan berkas suara narasinya.';
@@ -830,7 +830,7 @@ $('#buatcerita').onclick = async () => {
   if (!galat) {
     try {
       const h = await invoke('info_cerita', {id: untuk, stem});
-      if (h.adegan) await eksporPrompt(bab, judul, h, false);
+      if (h.adegan) await eksporPrompt(bab, judul, h);
     } catch (e) { galat = `Txt prompt belum tersimpan: ${e}`; }
   }
   cerita.sibuk = '';
