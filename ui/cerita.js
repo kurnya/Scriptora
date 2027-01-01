@@ -309,6 +309,7 @@ ${v.format}
   - Urutan depan-belakang: tokoh dengan kaki lebih tinggi di layar (y lebih kecil) berada lebih jauh dan digambar LEBIH DULU; urutkan menurut y kaki di tiap frame. Tokoh yang pergi ke pintu atau bagian belakang ruangan lewat DI BELAKANG tokoh yang tetap di depan (panggil lewatPintu sebelum menggambar mereka, dengan lantai 60-80 lebih kecil). Jarak mendatar antar tokoh yang berdiri minimal 340*s supaya badan tidak bertumpuk.
   - Lorong dan ruangan digambar datar dari depan: satu dinding belakang selebar layar sampai garis lantai, lantai HANYA di bawah garis itu. Tanpa dinding samping atau langit-langit miring (lantai jadi terlihat naik ke dinding). Lorong digambar memanjang ke samping dan kamera mengikuti tokoh yang benar-benar maju.
   - Lorong dan ruangan digambar dengan dinding belakang menghadap kamera; semua pintu ada di dinding itu, utuh di dalam layar. Jangan membuat daun pintu miring di dinding samping. Pintu di atas tangga harus menempel pada anak tangga atau bordes teratas: bordes berlanjut sampai seluruh lebar pintu, tidak ada celah atau ujung yang menggantung.
+  - Berjalan menyusuri tempat: dinding dan lantai sama-sama bergeser berlawanan arah jalan, lantai makin cepat makin dekat ke penonton. Laju lantai di bawah kaki sama dengan laju langkah (lihat panduan bagian 2h) supaya kaki tidak meluncur, dan semuanya berhenti bersamaan.
   - Kesinambungan: yang dipakai tokoh, benda yang diletakkan, dan orang yang ada di suatu tempat disimpan sebagai keadaan sepanjang video (sejak() di panduan), bukan diputuskan ulang tiap adegan. Pakaian hanya berubah lewat aksi yang terlihat; kerumunan di satu tempat tetap orang dan posisi yang sama di semua bidikan tempat itu.
   - Benda pegangan: revolver, tongkat, buku, cangkir, surat, bread, bag, genggam, dipanggil lewat held().
   - Lokasi dan kedalaman (bagian 2d): latarSekali, lantaiPerspektif, gelapSudut, cahayaArah, jendelaDalam, lapisanDepan, hujanTurun. JANGAN memanggil lokasiJalan, lokasiRuang, lokasiKedai, atau mejaRuang: itu hanya contoh gaya. Latar digambar baru mengikuti deskripsi di daftar LATAR (dalam atau luar ruangan, bahan dinding dan lantai, letak benda).
@@ -399,9 +400,9 @@ ${v.periksa}
 - Atribut di bawah tiap tokoh adalah kamus karakter. Semua atribut penampilan tokoh (juga yang sudah dipakai di bab sebelumnya) dipertahankan penuh, persis sesuai rinciannya (bentuk, ukuran, kode warna). Barang yang dipegang muncul saat adegan memerlukannya, digambar lewat callback held() supaya menempel di tangan.
 - Kalau kamu merancang tokoh atau atribut yang belum ada di kamus (atau belum punya kode warna), akhiri jawaban dengan satu blok kode json persis berbentuk ini, hanya berisi yang baru (atribut lama tidak ditimpa, jadi varian lain diberi nama jenis lain, misalnya "topi pesta"), satu teks "jenis: rincian" per atribut, tanpa titik koma di rincian. Templatnya: {"kamus":[{"nama":"Nama tokoh","atribut":["jenis: rincian bentuk dan kode warna"]}]}`;
 
-// add-on tetap dari aplikasi (bukan dari Gemini), bisa dimatikan
+// add-on tetap dari aplikasi (bukan dari Gemini), tiap butir bernomor bisa dipilih sendiri
 const EFEK = `TAMBAHAN WAJIB: EFEK KEDALAMAN, KAMERA, DAN AKTING
-Terapkan ke SEMUA adegan. Jika bertentangan dengan aturan gaya di atas (misalnya "kartun datar", "satu cahaya lembut", "latar tidak boleh ramai"), bagian ini yang berlaku untuk kesepuluh butir ini. Aturan lain tetap berlaku: cerita harus terbaca tanpa suara, aksi diperagakan utuh, tokoh tidak menimpa perabot, tanpa butiran, debu, atau daun acak.
+Terapkan ke SEMUA adegan. Jika bertentangan dengan aturan gaya di atas (misalnya "kartun datar", "satu cahaya lembut", "latar tidak boleh ramai"), bagian ini yang berlaku untuk butir-butir di bawah. Aturan lain tetap berlaku: cerita harus terbaca tanpa suara, aksi diperagakan utuh, tokoh tidak menimpa perabot, tanpa butiran, debu, atau daun acak.
 
 Angka di bawah untuk kanvas 1080x1920. lantaiY = garis tempat lantai bertemu tembok.
 
@@ -451,6 +452,22 @@ Angka di bawah untuk kanvas 1080x1920. lantaiY = garis tempat lantai bertemu tem
 - Urutan reaksi: mata melirik, jeda sekitar 0,5 detik, ancang-ancang (badan turun sedikit), baru bereaksi, lalu mereda.
 - Berjalan dengan kaki melangkah bergantian dan badan naik turun, lalu melambat sebelum berhenti. Kaki tidak meluncur.
 
+11. PROCEDURAL MODELING
+- Dinding batu dan ubin dibuat dari perulangan: tiap batu beda ukuran celah, warna, sudut, dan sesekali retak. Pakai acak berbenih dari nomor batu, bukan Math.random().
+- Pola menempel pada tempatnya: ikut bergeser bersama dinding dan lantai. Kalau ada, pakai dindingBatu() dan lantaiJalan() dari panduan bagian 2h.
+
+12. PBR MATERIAL
+- Tiruan di canvas 2D: tepi batu timbul (garis terang di atas, gelap di bawah), bintik halus yang menempel di permukaan, dan pantulan lampu yang lembut di lantai lembap.
+- Yang dipantulkan hanya cahaya lampu, bukan tokoh.
+
+13. INSTANCING
+- Satu fungsi gambar dipakai berulang untuk detail latar (pipa, penyangga, lampu, kerikil) dengan variasi kecil.
+- Detail tidak boleh ramai di belakang wajah tokoh.
+
+14. PRACTICAL LIGHT
+- Untuk adegan gelap (lorong, bawah tanah, malam): lampu yang terlihat di gambar menjadi sumber cahayanya. Gelapkan adegan dengan globalCompositeOperation "multiply", lalu beri kolam cahaya hangat di sekitar tiap lampu dan di lantai di bawahnya.
+- Tokoh mendapat bayangan menjauhi lampu. Wajah tetap terang dan terbaca di layar HP.
+
 CERITA TETAP NOMOR SATU
 - Jika narasi menyebut sesuatu (pengintai, surat, kereta), gambarkan supaya terlihat dan dikenali. Contoh: pengintai tampak sebagai siluet di jendela menara, diberi lingkaran penanda.
 - Teks tidak boleh keluar dari kotaknya.
@@ -459,16 +476,49 @@ KINERJA DAN HASIL
 - Latar, lapisan depan, bayangan sudut, dan peredup digambar sekali per adegan ke kanvas cadangan (offscreen), lalu ditempel tiap frame. Jangan memakai blur pada latar di setiap frame.
 - Tiap frame hanya menggambar ulang tokoh, bayangannya, dan benda yang bergerak.
 - Hasil harus deterministik: tanpa Math.random() atau waktu nyata di drawFrame.
-- Sebelum selesai, periksa tiap adegan: apakah efek kedalaman ada, apakah proporsi benda cocok dengan tinggi tokoh, apakah arah cahaya konsisten, apakah ada wajah atau benda penting yang tertutup.`;
-const pakaiEfek = () => ingat('efekanimasi') !== 'mati';
+- Sebelum selesai, periksa tiap adegan: apakah efek yang diminta ada, apakah proporsi benda cocok dengan tinggi tokoh, apakah arah cahaya konsisten, apakah ada wajah atau benda penting yang tertutup.`;
+const nomorEfek = (blok) => blok.match(/^(\d+)\. /)?.[1];
+const DAFTAR_EFEK = EFEK.split('\n\n').filter(nomorEfek).map((blok) => {
+  const nama = blok.split('\n')[0].replace(/^\d+\. /, '');
+  return [nomorEfek(blok), (nama[0] + nama.slice(1).toLowerCase()).replace('Pbr', 'PBR')];
+});
+// pilihan lama (satu toggle) diteruskan: nyala = butir 1-10, mati = tidak ada
+function efekDipilih() {
+  try {
+    const d = JSON.parse(ingat('efekdipilih'));
+    if (Array.isArray(d)) return new Set(d);
+  } catch {}
+  return new Set(ingat('efekanimasi') === 'mati' ? [] : DAFTAR_EFEK.slice(0, 10).map(([n]) => n));
+}
+function teksEfek(dipilih) {
+  if (!dipilih.size) return '';
+  let urut = 0;
+  return EFEK.split('\n\n').filter((blok) => !nomorEfek(blok) || dipilih.has(nomorEfek(blok)))
+    .map((blok) => (nomorEfek(blok) ? blok.replace(/^\d+/, ++urut) : blok)).join('\n\n');
+}
 const hasilAnimasi = () => (ingat('hasilanimasi') === 'video' ? 'video' : 'kode');
 function tampilHasil() {
   for (const r of document.querySelectorAll('[name=hasilanimasi]')) r.checked = r.value === hasilAnimasi();
 }
-$('#efekanimasi').checked = pakaiEfek();
-$('#efekanimasi').onchange = (e) => {
-  try { localStorage.setItem('efekanimasi', e.target.checked ? 'nyala' : 'mati'); } catch {}
+function simpanEfek(dipilih) {
+  try { localStorage.setItem('efekdipilih', JSON.stringify([...dipilih])); } catch {}
+  tampilEfek(dipilih);
   $('#pesananimasi').textContent = '';
+}
+function tampilEfek(dipilih) {
+  for (const c of document.querySelectorAll('#daftarefek input')) c.checked = dipilih.has(c.value);
+  $('#jumlahefek').textContent = `${dipilih.size} dari ${DAFTAR_EFEK.length}`;
+}
+$('#daftarefek').replaceChildren(...DAFTAR_EFEK.map(([n, nama]) => el('label', {},
+  el('input', {type: 'checkbox', value: n}), el('span', {textContent: nama}))));
+$('#daftarefek').onchange = () => simpanEfek(new Set([...document.querySelectorAll('#daftarefek input:checked')].map((c) => c.value)));
+$('#semuaefek').onclick = () => simpanEfek(new Set(DAFTAR_EFEK.map(([n]) => n)));
+$('#tanpaefek').onclick = () => simpanEfek(new Set());
+tampilEfek(efekDipilih());
+// kotak prompt tertutup dari awal, lalu mengingat posisi terakhir
+$('#kartuprompt').open = ingat('promptbuka') === 'ya';
+$('#kartuprompt').ontoggle = () => {
+  try { localStorage.setItem('promptbuka', $('#kartuprompt').open ? 'ya' : 'tidak'); } catch {}
 };
 $('#hasilanimasi').onchange = (e) => {
   try { localStorage.setItem('hasilanimasi', e.target.value); } catch {}
@@ -619,7 +669,8 @@ function tampilSuara(h) {
 function promptAnimasi(judul, h) {
   const daftar = (aset) => aset.map((a) => `- ${a.nama}: ${a.ciri}${a.gambar ? ` [acuan terlampir: ${a.berkas}]` : ''}`
     + (a.atribut || '').split('\n').filter((b) => b.trim()).map((b) => `\n  - ${b.trim()}`).join('')).join('\n');
-  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}${pakaiEfek() ? `\n\n${EFEK}` : ''}`;
+  const teks = teksEfek(efekDipilih());
+  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${$('#adegan').value}${teks ? `\n\n${teks}` : ''}`;
 }
 
 // pilihan model khusus cerita, disimpan per proyek
@@ -687,7 +738,8 @@ function isiCerita(untuk, h, judul) {
     el('small', {textContent: a.aksi || (a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join(' · ') || 'tanpa tokoh'}))));
   tampilSuara(h);
   $('#daftarlatar').replaceChildren(...h.latar.map((t) => barisLatar(untuk, t)));
-  $('#salinanimasi').onclick = async () => {
+  $('#salinanimasi').onclick = async (e) => {
+    e.preventDefault(); // tombol ada di summary: jangan ikut buka/tutup
     try {
       await navigator.clipboard.writeText(promptAnimasi(judul, h));
       $('#pesananimasi').textContent = 'Disalin. Lampirkan berkas suara narasinya.';

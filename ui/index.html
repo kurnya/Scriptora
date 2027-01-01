@@ -221,6 +221,18 @@
         </details>
         <div id="hasilcerita" hidden>
           <div id="naskahcerita">
+          <details class="kotak lipat" id="kartuprompt">
+            <summary><div class="judulkartu"><h2>Prompt animasi</h2><button class="utama" id="salinanimasi">Salin prompt animasi</button></div><small id="pesananimasi" role="status"></small></summary>
+            <p><small>Tempel di Claude, lalu lampirkan berkas suara narasi. Kalau memakai gambar acuan, lampirkan juga dari folder <b>cerita</b> (tombol Buka folder proyek).</small></p>
+            <fieldset id="hasilanimasi"><legend>Hasil dari Claude</legend>
+              <label><input type="radio" name="hasilanimasi" value="kode"><span><b>Hanya kode</b><small>Zip berisi kode dan suara, dirender di aplikasi ini.</small></span></label>
+              <label><input type="radio" name="hasilanimasi" value="video"><span><b>Dengan video</b><small>Claude merender MP4; tambahkan di tab Video.</small></span></label>
+            </fieldset>
+            <fieldset id="efek"><legend>Efek tambahan <small id="jumlahefek"></small></legend>
+              <p class="tombol"><button type="button" id="semuaefek">Semua</button><button type="button" id="tanpaefek">Tidak ada</button></p>
+              <div id="daftarefek"></div>
+            </fieldset>
+          </details>
           <div class="kotak">
             <h2>Suara <small id="katanarasi"></small></h2>
             <details class="bantuan"><summary>Cara pakai</summary>
@@ -238,17 +250,6 @@
           <div class="kotak">
             <h2>Latar <small>dipakai ulang di bab lain</small></h2>
             <div id="daftarlatar"></div>
-          </div>
-          <div class="kotak">
-            <h2>Prompt animasi</h2>
-            <p><small>Tempel di Claude, lalu lampirkan berkas suara narasi. Kalau memakai gambar acuan, lampirkan juga dari folder <b>cerita</b> (tombol Buka folder proyek).</small></p>
-            <fieldset id="hasilanimasi"><legend>Hasil dari Claude</legend>
-              <label><input type="radio" name="hasilanimasi" value="kode"><span><b>Hanya kode</b><small>Zip berisi kode dan suara, dirender di aplikasi ini.</small></span></label>
-              <label><input type="radio" name="hasilanimasi" value="video"><span><b>Dengan video</b><small>Claude merender MP4; tambahkan di tab Video.</small></span></label>
-            </fieldset>
-            <label><input type="checkbox" id="efekanimasi"> Tambahkan efek kedalaman, kamera, dan akting tokoh</label>
-            <p class="tombol"><button class="utama" id="salinanimasi">Salin prompt animasi</button></p>
-            <small id="pesananimasi" role="status"></small>
           </div>
           </div>
           <aside id="panelrender" aria-label="Render animasi">

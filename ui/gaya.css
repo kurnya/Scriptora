@@ -108,8 +108,12 @@ article{padding-right:96px}
 #cerita #hasilanimasi label:has(:checked){border-color:var(--accent);background:var(--soft)}
 #hasilanimasi input{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:2px 0 0;accent-color:var(--accent)}
 #hasilanimasi b{display:block}
-#cerita label:has(>#efekanimasi){flex-direction:row;flex-wrap:nowrap;gap:10px;align-items:flex-start;margin-top:12px}
-#cerita label input#efekanimasi{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:2px 0 0}
+#efek{border:0;margin:14px 0 0;padding:0;min-width:0}
+#efek legend{font-weight:600;padding:0}
+#efek legend small{font-weight:400;color:var(--muted);margin-left:6px}
+#daftarefek{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 14px;margin-top:10px}
+#cerita #daftarefek label{flex-direction:row;flex-wrap:nowrap;gap:8px;align-items:flex-start}
+#cerita #daftarefek input{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:2px 0 0}
 #cerita #hasilanimasi small{color:var(--muted);font-size:12px}
 #kunci li,#model li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
 #kunci li:first-child,#model li:first-child{border-top:0}
@@ -285,6 +289,7 @@ button:not(:disabled):active{transform:translateY(1px)}
 .lipat>summary{cursor:pointer}
 .lipat>summary h2{display:inline}
 .lipat[open]>summary{margin-bottom:8px}
+#kartuprompt>summary .judulkartu{display:inline-flex;width:calc(100% - 24px);vertical-align:middle;margin:0}
 .judulkartu{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
 #cerita .judulkartu h2{margin:0}
 .bantuan>summary{cursor:pointer;font-size:13px;color:var(--accent)}
