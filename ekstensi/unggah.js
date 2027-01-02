@@ -29,15 +29,18 @@ function pasangUnggah() {
     try {
       const data = await bacaUnggah();
       if (data?.scriptora !== 2 || data.platform !== platform) throw new Error(`Tekan dulu tombol Upload ke ${platform === 'tiktok' ? 'TikTok' : 'YouTube'} di Scriptora.`);
-      const {galat, lewat, playlist} = await chrome.runtime.sendMessage({unggah: data});
+      const {galat, lewat, playlist, publikasi} = await chrome.runtime.sendMessage({unggah: data});
       if (galat) throw new Error(galat);
       const kurang = [
         lewat.length && `hashtag belum dipilih dari saran: ${lewat.join(' ')}`,
         playlist && `playlist belum dipilih: ${playlist}`,
+        publikasi && `pengaturan publikasi belum selesai: ${publikasi}`,
       ].filter(Boolean);
       pesan.textContent = kurang.length
         ? `Terisi, tetapi ${kurang.join('; ')}. Periksa.`
-        : 'Video dan teks terisi. Periksa, lalu lanjutkan sendiri.';
+        : data.platform === 'youtube'
+          ? 'Video, thumbnail, playlist, dan publikasi siap. Periksa, lalu tekan Post sendiri.'
+          : 'Video dan teks terisi. Periksa, lalu lanjutkan sendiri.';
     } catch (e) { pesan.textContent = e.message; }
     tombol.disabled = false;
   };

@@ -196,8 +196,8 @@ function aturVideoSibuk(v) {
 }
 
 let semuaVideo = [], lihatTerbit = false;
-// sudah publish = dicentang di YouTube dan TikTok
-const terbit = (v) => Boolean(v.yt && v.tt);
+// Video panjang dianggap sudah publish setelah dicentang di YouTube.
+const terbit = (v) => Boolean(v.yt);
 function tampilDaftar() {
   const arah = ingat('urutvideo') === 'baru' ? -1 : 1;
   $('#urutvideo').value = arah < 0 ? 'baru' : 'lama';
@@ -208,8 +208,8 @@ function tampilDaftar() {
   $('#kartuvideo').replaceChildren(...isi.map((v) => el('button', {className: 'kartuv', onclick: () => rincian(v)},
     el('b', {className: 'nomor', textContent: v.urut, ariaLabel: `Video ${v.urut}`}),
     el('span', {className: 'isiv'}, el('span', {textContent: v.file.replace(/\.mp4$/i, '')}), el('small', {textContent: `${v.bab.length} bab${v.desk ? ' · ada deskripsi' : ''}`})),
-    ...[['yt', 'YouTube', 'yticon.webp'], ['tt', 'TikTok', 'tiktokicon.webp']].filter(([k]) => v[k]).map(([, nama, ikon]) => el('img', {className: 'lencana', src: ikon, alt: `Sudah di ${nama}`, title: `Sudah di ${nama}`})))));
-  if (!isi.length) $('#kartuvideo').append(el('p', {textContent: !semuaVideo.length ? 'Belum ada video.' : lihatTerbit ? 'Belum ada yang dicentang di YouTube dan TikTok.' : 'Semua video sudah publish.'}));
+    ...[['yt', 'YouTube', 'yticon.webp']].filter(([k]) => v[k]).map(([, nama, ikon]) => el('img', {className: 'lencana', src: ikon, alt: `Sudah di ${nama}`, title: `Sudah di ${nama}`})))));
+  if (!isi.length) $('#kartuvideo').append(el('p', {textContent: !semuaVideo.length ? 'Belum ada video.' : lihatTerbit ? 'Belum ada yang dicentang di YouTube.' : 'Semua video sudah publish.'}));
 }
 $('#urutvideo').onchange = (e) => { simpan('urutvideo', e.target.value); tampilDaftar(); };
 $('#belumpublish').onclick = () => { lihatTerbit = false; tampilDaftar(); };
@@ -284,8 +284,8 @@ for (const k of ['yt', 'tt']) $('#sudah' + k).onchange = async (e) => {
 };
 $('#pilihyoutube').onclick = () => pilihPlatform(false);
 // Teks biasa = lokasi video (bisa Ctrl+V manual); data untuk ekstensi diselipkan di bagian HTML.
-async function salinUnggah(tiktok, file, judul, desk, playlist = '', thumbnail = '') {
-  const data = {scriptora: 2, platform: tiktok ? 'tiktok' : 'youtube', file, judul, desk, playlist, thumbnail};
+async function salinUnggah(tiktok, file, judul, desk, playlist = '', thumbnail = '', publikasi = 'public', jadwal = '') {
+  const data = {scriptora: 2, platform: tiktok ? 'tiktok' : 'youtube', file, judul, desk, playlist, thumbnail, publikasi, jadwal};
   const kode = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))));
   const sebagai = (teks, type) => new Blob([teks], {type});
   try {
@@ -314,7 +314,9 @@ async function unggah(tiktok) {
     }
     teksDi('#ketunggah', await salinUnggah(tiktok, jalur,
       tiktok ? '' : $('#judulvideo').value, $(tiktok ? '#tiktok' : '#desk').value,
-      tiktok ? '' : await namaPlaylist(id, 'Audio Book', dipilih.stems?.[0] || ''), thumbnail));
+      tiktok ? '' : await namaPlaylist(id, 'Audio Book', dipilih.stems?.[0] || ''), thumbnail,
+      tiktok ? 'public' : $('#caraunggahyoutube').value,
+      tiktok ? '' : $('#jadwaluploadyoutube').value));
     await invoke('buka_unggah', {tiktok});
     // langsung ditandai; kalau batal diunggah, hilangkan centangnya sendiri
     const c = $(tiktok ? '#sudahtt' : '#sudahyt');
@@ -324,6 +326,7 @@ async function unggah(tiktok) {
 $('#keyt').onclick = () => unggah(false);
 $('#kett').onclick = () => unggah(true);
 $('#pilihtiktok').onclick = () => pilihPlatform(true);
+$('#caraunggahyoutube').onchange = () => { $('#waktunggahyoutube').hidden = $('#caraunggahyoutube').value !== 'schedule'; };
 $('#tiktok').oninput = hitungTiktok;
 $('#susuntiktok').onclick = susunTiktok;
 $('#salintiktok').onclick = () => salin($('#tiktok').value);

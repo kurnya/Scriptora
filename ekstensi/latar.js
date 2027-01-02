@@ -100,8 +100,13 @@ async function pilihPlaylist(cdp, nama) {
     }
   };
   const pemicu = `document.querySelector('ytcp-video-metadata-playlists ytcp-dropdown-trigger, ytcp-video-metadata-playlists [role=button], ytcp-video-metadata-playlists button')`;
-  const dialog = `document.querySelector('ytcp-playlist-dialog, tp-yt-paper-dialog[aria-label*="playlist" i], [role=dialog]')`;
-  const tombolSelesai = `${dialog}?.querySelector('.done-button, #done-button, [aria-label*="done" i], [aria-label*="selesai" i]')`;
+  const dialog = `document.querySelector('ytcp-playlist-dialog, ytcp-video-metadata-playlists tp-yt-paper-dialog, ytcp-video-metadata-playlists [role=dialog], tp-yt-paper-dialog, [role=dialog]')`;
+  const tombolSelesai = `(() => {
+    const semua = [];
+    const jelajah = (akar) => { for (const x of akar.querySelectorAll('*')) { semua.push(x); if (x.shadowRoot) jelajah(x.shadowRoot); } };
+    jelajah(document);
+    return semua.find((x) => x.getClientRects().length && (/^(done|selesai)$/i.test((x.innerText || x.textContent || '').trim()) || x.id === 'done-button' || /done|selesai/i.test(x.getAttribute('aria-label') || '')));
+  })()`;
   let selesai;
   // klik pertama bisa cuma menutup saran hashtag yang masih terbuka, jadi dicoba lagi
   for (let i = 0; i < 3 && !selesai; i++) {
@@ -111,20 +116,108 @@ async function pilihPlaylist(cdp, nama) {
     selesai = await titik(tombolSelesai, 8);
   }
   if (!selesai) return 'daftar playlist tidak terbuka';
-  const butir = await titik(`(() => {
-    const akar = ${dialog};
-    if (!akar) return null;
+  const ekspresiButir = `(() => {
     const namaRapi = ${JSON.stringify(rapiNama(nama))};
-    const semua = [...akar.querySelectorAll('[role=option], [role=checkbox], tp-yt-paper-item, ytcp-checkbox-lit, li, *')];
-    return [...semua].reverse().find((x) => (${rapiNama})(x.innerText || '') === namaRapi) || null;
-  })()`);
+    // Pada versi YouTube ini teks playlist dirender di luar root dialog yang terlihat.
+    // Cari elemen teks yang terlihat di seluruh halaman agar tidak bergantung pada host DOM.
+    const semua = [];
+    const jelajah = (akar) => { for (const x of akar.querySelectorAll('*')) { semua.push(x); if (x.shadowRoot) jelajah(x.shadowRoot); } };
+    jelajah(document);
+    return [...semua].reverse().find((x) => x.getClientRects().length && (${rapiNama})(x.innerText || '') === namaRapi) || null;
+  })()`;
+  // Daftar kadang beberapa detik menampilkan “Tidak tersedia playlist”. Tunggu item targetnya.
+  const butir = await titik(ekspresiButir, 240);
   let terlihat = '';
-  if (!butir) terlihat = await nilai(`(${dialog}?.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, 12).join(' | ')`);
+  if (!butir) terlihat = await nilai(`(document.body.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(-20).join(' | ')`);
   else if (!butir.dicentang) await klik(cdp, butir.x, butir.y);
   const tutup = await titik(tombolSelesai, 4);
   if (tutup) await klik(cdp, tutup.x, tutup.y);
   if (!butir) return `nama itu tidak ada di daftar; yang terlihat: ${terlihat || 'kosong'}`;
   return tutup ? '' : 'tombol Selesai tidak ditemukan';
+}
+
+async function aturYoutube(cdp, data) {
+  const nilai = async (expression) => (await cdp('Runtime.evaluate', {returnByValue: true, expression})).result.value;
+  const titik = async (cari, kali = 30, siap = false) => {
+    for (let i = 0; i < kali; i++) {
+      const hasil = await nilai(`(() => {
+        const e = ${cari};
+        if (!e || !e.getClientRects().length || (${siap}) && (e.disabled || e.getAttribute('aria-disabled') === 'true')) return null;
+        e.scrollIntoView({block: 'center'});
+        const r = e.getBoundingClientRect();
+        return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+      })()`);
+      if (hasil) return hasil;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  };
+  const teks = (pola) => `([...document.querySelectorAll('button, ytcp-button, [role=button], [role=radio], label')].find((x) => x.getClientRects().length && ${pola}.test((x.innerText || x.textContent || '').trim())))`;
+  const tekan = async (cari, pesan, kali = 30) => {
+    const t = await titik(cari, kali, true);
+    if (!t) return pesan;
+    await klik(cdp, t.x, t.y);
+    await new Promise((r) => setTimeout(r, 1200));
+    return '';
+  };
+  const bukanAnak = `(() => {
+    const semua = [];
+    const jelajah = (akar) => { for (const x of akar.querySelectorAll('*')) { semua.push(x); if (x.shadowRoot) jelajah(x.shadowRoot); } };
+    jelajah(document);
+    const id = semua.find((x) => x.matches?.('#not-made-for-kids, #VIDEO_MADE_FOR_KIDS_NOT_MADE_FOR_KIDS, [name="VIDEO_MADE_FOR_KIDS"][value*="NOT_MADE_FOR_KIDS" i], [aria-label*="not made for kids" i], [aria-label*="tidak dibuat untuk anak" i]'));
+    if (id) return id.getClientRects().length ? id : id.closest('label, [role=radio], ytcp-radio-button, tp-yt-paper-radio-button');
+    return semua.reverse().filter((x) => x.matches?.('label, [role=radio], ytcp-radio-button, tp-yt-paper-radio-button')).find((x) => x.getClientRects().length && /tidak[, ]+video ini tidak dibuat untuk anak-anak|not made for kids/i.test((x.innerText || x.textContent || '').replace(/\\s+/g, ' '))) || null;
+  })()`;
+  let gagal = await tekan(bukanAnak, 'pilihan “tidak dibuat untuk anak-anak” tidak ditemukan');
+  if (gagal) return gagal;
+  const sudahTercentang = await nilai(`(() => {
+    const e = ${bukanAnak};
+    const induk = e?.closest('label, [role=radio], ytcp-radio-button, tp-yt-paper-radio-button');
+    return Boolean(e?.checked || e?.getAttribute('aria-checked') === 'true' || induk?.getAttribute('aria-checked') === 'true' || induk?.querySelector('input:checked, [aria-checked=true]'));
+  })()`);
+  if (!sudahTercentang) return 'pilihan “tidak dibuat untuk anak-anak” belum tercentang';
+  const berikutnya = `document.querySelector('#next-button, ytcp-button#next-button') || ${teks('/^next$|^berikutnya$/i')}`;
+  // Tombol Berikutnya kadang aktif sebelum pemeriksaan/upload awal selesai.
+  // Tunggu indikator progres bawah ("Memeriksa 11%..." / "Checking 11%...") hilang.
+  const prosesSelesai = await nilai(`(() => {
+    const teks = document.querySelector('ytcp-uploads-dialog')?.innerText || document.body.innerText || '';
+    return !/(?:memeriksa|checking|processing|mengupload|uploading)\\s+\\d+%|(?:menit|minutes?)\\s+lagi/i.test(teks);
+  })()`);
+  if (!prosesSelesai) {
+    for (let i = 0; i < 1800 && !await nilai(`(() => {
+      const teks = document.querySelector('ytcp-uploads-dialog')?.innerText || document.body.innerText || '';
+      return !/(?:memeriksa|checking|processing|mengupload|uploading)\\s+\\d+%|(?:menit|minutes?)\\s+lagi/i.test(teks);
+    })()`); i++) await new Promise((r) => setTimeout(r, 500));
+  }
+  const cekProses = await nilai(`(() => {
+    const teks = document.querySelector('ytcp-uploads-dialog')?.innerText || document.body.innerText || '';
+    return !/(?:memeriksa|checking|processing|mengupload|uploading)\\s+\\d+%|(?:menit|minutes?)\\s+lagi/i.test(teks);
+  })()`);
+  if (!cekProses) return 'pemeriksaan awal YouTube belum selesai';
+  const siapPertama = await titik(berikutnya, 240, true);
+  if (!siapPertama) return 'YouTube masih memuat video atau playlist; tombol Berikutnya belum aktif';
+  for (let i = 0; i < 2; i++) {
+    gagal = await tekan(berikutnya, `tombol Berikutnya ke-${i + 1} tidak ditemukan`, 240);
+    if (gagal) return gagal;
+  }
+  const publik = data.publikasi === 'schedule' ? '' : await tekan(`document.querySelector('#privacy-public, [aria-label*="public" i], [aria-label*="publik" i]') || ${teks('/^public$|^publik$/i')}`, 'pilihan Publik tidak ditemukan');
+  if (publik) return publik;
+  if (data.publikasi !== 'schedule') return '';
+  if (!data.jadwal) return 'mode Atur jadwal dipilih, tetapi tanggal dan waktu belum diisi';
+  gagal = await tekan(`document.querySelector('#privacy-schedule, [aria-label*="schedule" i], [aria-label*="jadwal" i]') || ${teks('/^schedule$|^jadwalkan$|^jadwal$/i')}`, 'pilihan Jadwalkan tidak ditemukan');
+  if (gagal) return gagal;
+  const [tanggal, waktu] = data.jadwal.split('T');
+  const isi = async (selector, value) => nilai(`(() => {
+    const e = document.querySelector(${JSON.stringify(selector)});
+    if (!e) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(e, ${JSON.stringify(value)});
+    e.dispatchEvent(new Event('input', {bubbles: true}));
+    e.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  if (!await isi('input[type=date], input[aria-label*="date" i], input[aria-label*="tanggal" i]', tanggal)) return 'kolom tanggal jadwal tidak ditemukan';
+  if (!await isi('input[type=time], input[aria-label*="time" i], input[aria-label*="waktu" i]', waktu)) return 'kolom waktu jadwal tidak ditemukan';
+  return '';
 }
 
 // perintah ke halaman yang tidak dijawab (tab macet, ada dialog) tidak boleh menggantung selamanya
@@ -247,7 +340,12 @@ async function unggah(data, tabId) {
       lapor('memilih playlist');
       alasan = await pilihPlaylist(cdp, data.playlist);
     }
-    return {lewat, playlist: tanpaNama ? 'nama playlist kosong. Isi "Singkatan novel" di pengaturan Scriptora' : alasan && `${data.playlist} (${alasan})`};
+    let publikasi = '';
+    if (data.platform === 'youtube' && !alasan) {
+      lapor('mengatur publikasi');
+      publikasi = await aturYoutube(cdp, data);
+    }
+    return {lewat, playlist: tanpaNama ? 'nama playlist kosong. Isi "Singkatan novel" di pengaturan Scriptora' : alasan && `${data.playlist} (${alasan})`, publikasi};
   } finally {
     await chrome.debugger.detach(target).catch(() => {});
   }

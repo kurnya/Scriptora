@@ -164,10 +164,16 @@
           <p class="balik"><button id="kedaftar">‹ Semua video</button></p>
           <h2 id="namavideo"></h2><p><small id="babvideo"></small></p>
           <video id="pemutarvideo" controls preload="metadata" hidden></video>
-          <p class="keunggah"><button id="keyt">Upload ke YouTube</button><button id="kett">Upload ke TikTok</button></p>
+          <p class="keunggah"><button id="keyt">Upload ke YouTube</button><button id="kett" hidden>Upload ke TikTok</button></p>
           <p><small id="ketunggah" role="status">Membuka halaman upload; ekstensi Scriptora memasang video dan teksnya. Sisanya Anda lanjutkan sendiri. Platformnya langsung dicentang.</small></p>
-          <p class="unggah"><label class="yt"><input type="checkbox" id="sudahyt"> Sudah di YouTube</label><label class="tt"><input type="checkbox" id="sudahtt"> Sudah di TikTok</label></p>
-          <p class="platform" role="group" aria-label="Deskripsi untuk"><button id="pilihyoutube" aria-pressed="true">YouTube</button><button id="pilihtiktok" aria-pressed="false">TikTok</button></p>
+          <p class="unggah"><label class="yt"><input type="checkbox" id="sudahyt"> Sudah di YouTube</label><label class="tt" hidden><input type="checkbox" id="sudahtt"> Sudah di TikTok</label></p>
+          <p class="platform" role="group" aria-label="Deskripsi untuk"><button id="pilihyoutube" aria-pressed="true">YouTube</button><button id="pilihtiktok" aria-pressed="false" hidden>TikTok</button></p>
+          <div class="kotak" id="aturpublikasi">
+            <label class="tegak">Setelah upload
+              <select id="caraunggahyoutube"><option value="public">Publik sekarang</option><option value="schedule">Atur jadwal</option></select>
+            </label>
+            <label id="waktunggahyoutube" class="tegak" hidden>Waktu publikasi <input id="jadwaluploadyoutube" type="datetime-local"></label>
+          </div>
           <div id="isiyoutube">
           <div class="kotak">
             <label class="tegak">Judul video <input id="judulvideo" readonly></label>
