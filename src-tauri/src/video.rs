@@ -514,11 +514,11 @@ struct Tinjauan { folder: PathBuf, video: PathBuf, zip: PathBuf, stem: String, j
 /// Zip kode animasi dari AI dirender menjadi video untuk ditinjau; mengembalikan jalurnya.
 /// `None` = pemilihan berkas dibatalkan, tinjauan sebelumnya tetap ada.
 #[tauri::command(async)]
-pub fn render_short(app: AppHandle, id: String, stem: String, ganti: Option<u64>) -> Result<Option<String>, String> {
+pub fn render_short(app: AppHandle, id: String, stem: String, ganti: Option<u64>, proyek: String) -> Result<Option<String>, String> {
     if RENDER_JALAN.swap(true, Ordering::SeqCst) {
         return Err("Masih ada video yang dirender.".into());
     }
-    let hasil = render_zip(&app, &id, stem, ganti);
+    let hasil = render_zip(&app, &id, stem, ganti, &proyek);
     *RENDER_PIPA.lock().unwrap() = None;
     RENDER_JALAN.store(false, Ordering::SeqCst);
     hasil
@@ -531,7 +531,7 @@ pub fn batal_render() {
     }
 }
 
-fn render_zip(app: &AppHandle, id: &str, stem: String, ganti: Option<u64>) -> Result<Option<String>, String> {
+fn render_zip(app: &AppHandle, id: &str, stem: String, ganti: Option<u64>, proyek: &str) -> Result<Option<String>, String> {
     let folder = dir(app, id)?;
     let judul = proyek::baca_bab(&folder, &stem)?.judul;
     let Some(f) = app.dialog().file().add_filter("Zip animasi", &["zip"]).blocking_pick_file() else { return Ok(None) };
@@ -586,9 +586,19 @@ fn render_zip(app: &AppHandle, id: &str, stem: String, ganti: Option<u64>) -> Re
         return Err(galat);
     }
     app.asset_protocol_scope().allow_file(&keluar).map_err(|e| format!("Video tidak bisa dibuka: {e}"))?;
-    // zip dihapus saat video disimpan, jadi perabot barunya dicatat sekarang
-    if let Err(e) = catat_perabot(&folder, &stem, &inti::perabot::dari_zip(&zip)) {
-        let _ = app.emit("log-video", format!("Perabot baru tidak tercatat: {e}"));
+    // zip dihapus saat video disimpan, jadi tempat, tokoh, dan perabot barunya dicatat sekarang
+    let mut baru = inti::perabot::dari_zip(&zip);
+    if !baru.is_empty() {
+        let daftar = kerja.join("cuplik.json");
+        // tanpa gambar pun tetap bisa disetujui
+        let gambar: HashMap<String, String> = lotm(&py, proyek, &["cuplik".as_ref(), zip.as_ref(), daftar.as_ref()])
+            .and_then(|_| baca_json(&daftar)).unwrap_or_else(|e| { let _ = app.emit("log-video", format!("Cuplikan gambar tidak dibuat: {e}")); HashMap::new() });
+        for p in &mut baru {
+            p.gambar = gambar.get(&p.kunci()).cloned().unwrap_or_default();
+        }
+    }
+    if let Err(e) = catat_perabot(&folder, &stem, &baru) {
+        let _ = app.emit("log-video", format!("Hal baru di zip tidak tercatat: {e}"));
     }
     let jalur = keluar.to_string_lossy().into_owned();
     *RENDER_HASIL.lock().unwrap() = Some(Tinjauan { folder, video: keluar, zip, stem, judul, ganti });
@@ -606,25 +616,51 @@ fn catat_perabot(folder: &Path, stem: &str, baru: &[Perabot]) -> Result<(), Stri
     simpan(&berkas, &serde_json::to_vec_pretty(baru).map_err(|e| e.to_string())?)
 }
 
-/// Perabot baru dari zip bab ini, beserta status persetujuannya di folder proyek animasi.
+/// Jalankan alat di folder proyek animasi (`alat/lotm.py`); galatnya baris terakhir yang dicetak.
+fn lotm(py: &[&str], proyek: &str, arg: &[&std::ffi::OsStr]) -> Result<(), String> {
+    let alat = Path::new(proyek).join("alat/lotm.py");
+    if proyek.is_empty() || !alat.is_file() {
+        return Err("folder proyek belum punya alat/lotm.py".into());
+    }
+    let o = suara::perintah(py).env("PYTHONUTF8", "1").env("PYTHONDONTWRITEBYTECODE", "1").current_dir(proyek).arg(&alat).args(arg)
+        .stdin(Stdio::null()).output().map_err(|e| format!("Python tidak bisa dijalankan: {e}"))?;
+    if o.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("alat proyek gagal").trim_start_matches("GAGAL: ").to_string())
+}
+
+/// Tempat, tokoh, dan perabot dari zip bab ini, beserta statusnya di folder proyek animasi.
 #[tauri::command(async)]
 pub fn perabot_bab(app: AppHandle, id: String, stem: String, proyek: String) -> Result<Value, String> {
     let baru: Vec<Perabot> = baca_json(&berkas_perabot(&dir(&app, &id)?, &stem)?)?;
-    let sudah = if proyek.is_empty() { Vec::new() } else { inti::perabot::disetujui(Path::new(&proyek)) };
-    Ok(json!(baru.iter().map(|p| {
-        let s = sudah.iter().find(|x| x.tempat.eq_ignore_ascii_case(&p.tempat) && x.nama.eq_ignore_ascii_case(&p.nama));
-        json!({ "nama": p.nama, "tempat": p.tempat, "disetujui": s.is_some(), "beda": s.is_some_and(|x| x.kode != p.kode) })
-    }).collect::<Vec<_>>()))
+    Ok(json!(baru.iter().map(|p| json!({
+        "kunci": p.kunci(), "jenis": p.jenis, "nama": p.nama, "tempat": p.tempat, "gambar": p.gambar,
+        "status": if proyek.is_empty() { "baru" } else { inti::perabot::status(Path::new(&proyek), p) },
+    })).collect::<Vec<_>>()))
 }
 
+/// Setujui atau cabut hal-hal terpilih. Pustaka diuji dengan menggambar semua tempatnya; kalau gagal, tidak ada yang berubah.
 #[tauri::command(async)]
-pub fn atur_perabot(app: AppHandle, id: String, stem: String, proyek: String, nama: String, tempat: String, ya: bool) -> Result<(), String> {
+pub fn atur_perabot(app: AppHandle, id: String, stem: String, proyek: String, bab: String, kunci: Vec<String>, ya: bool) -> Result<(), String> {
     if proyek.is_empty() {
         return Err("Isi Folder proyek di kotak Prompt animasi dulu.".into());
     }
-    let baru: Vec<Perabot> = baca_json(&berkas_perabot(&dir(&app, &id)?, &stem)?)?;
-    let p = baru.iter().find(|p| p.nama == nama && p.tempat == tempat).ok_or("Perabot itu tidak ada di zip bab ini.")?;
-    inti::perabot::atur(Path::new(&proyek), p, ya)
+    static ANTRE: Mutex<()> = Mutex::new(());
+    let _satu = ANTRE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut pilih: Vec<Perabot> = baca_json(&berkas_perabot(&dir(&app, &id)?, &stem)?)?;
+    pilih.retain(|p| kunci.contains(&p.kunci()));
+    if pilih.is_empty() {
+        return Err("Hal itu tidak ada di zip bab ini.".into());
+    }
+    let akar = Path::new(&proyek);
+    inti::perabot::atur(akar, &pilih, ya, &bab, || {
+        if !inti::perabot::punya_pustaka(akar) {
+            return Ok(());
+        }
+        let py = suara::python().ok_or("Python belum terpasang. Jalankan: py -3 -m pip install edge-tts imageio-ffmpeg")?;
+        lotm(&py, &proyek, &["panduan".as_ref()]).map_err(|e| format!("Tidak disimpan, pustaka gagal diuji: {e}"))
+    })
 }
 
 #[tauri::command(async)]

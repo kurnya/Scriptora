@@ -73,7 +73,7 @@ async function mulaiRender(untuk, stem, ganti = null) {
   pesan.textContent = `${judulRender}: menunggu zip…`;
   tampilKartuBuat();
   try {
-    const jalur = await proses(`render ${judulRender} (pilih zip, lalu render)`, 'render', () => invoke('render_short', {id: untuk, stem, ganti}));
+    const jalur = await proses(`render ${judulRender} (pilih zip, lalu render)`, 'render', () => invoke('render_short', {id: untuk, stem, ganti, proyek: folderProyek()}));
     if (!jalur) catat('Render dibatalkan, tidak ada video baru.', 'render');
     if (jalur) {
       tinjauan = {untuk, stem, ganti, nama: judulRender};
@@ -528,8 +528,14 @@ function teksEfek(dipilih) {
   return EFEK.split('\n\n').filter((blok) => !nomorEfek(blok) || dipilih.has(nomorEfek(blok)))
     .map((blok) => (nomorEfek(blok) ? blok.replace(/^\d+/, ++urut) : blok)).join('\n\n');
 }
-const hasilAnimasi = () => (ingat('hasilanimasi') === 'video' ? 'video' : 'kode');
+// agent = Kiro/Kimi di folder proyek: aturannya sudah ada di AGENTS.md, jadi promptnya hanya cerita
+const hasilAnimasi = () => (['video', 'kode'].includes(ingat('hasilanimasi')) ? ingat('hasilanimasi') : 'agent');
 function tampilHasil() {
+  const agent = hasilAnimasi() === 'agent';
+  $('#carasalin').hidden = $('#efek').hidden = agent;
+  $('#ketprompt').textContent = agent ? 'Txt ceritanya tersimpan di Downloads\\Scriptora. Simpan rekaman di folder yang sama, lalu tempel perintahnya di Kiro atau Kimi yang dibuka di folder proyek.'
+    : 'Tempel di Claude, lalu lampirkan berkas suara narasi. Kalau memakai gambar acuan, lampirkan juga dari folder cerita (tombol Buka folder proyek).';
+  tampilCaraSalin();
   for (const r of document.querySelectorAll('[name=hasilanimasi]')) r.checked = r.value === hasilAnimasi();
 }
 // pilihan berubah: txt bab yang terbuka ditulis ulang. Diantrikan supaya tulisan terakhir yang menang.
@@ -724,6 +730,12 @@ function tampilSuara(h) {
 
 const perintahBaca = (nama) => `Baca SELURUH berkas "${nama}" yang saya lampirkan, dari baris pertama sampai penanda === AKHIR PROMPT ===, lalu kerjakan isinya sebagai instruksi saya. Jangan hanya membaca sebagian atau meringkasnya; buka per bagian kalau panjang. Kalau penanda itu tidak terlihat, beri tahu saya sebelum mengerjakan.`;
 
+// bab tanpa nomor: agent diberi letak foldernya
+const perintahAgent = (bab) => {
+  const n = bab.match(/^Ch (\d+)$/)?.[1];
+  return n ? `Buatkan chapter ${n}. Ikuti AGENTS.md dan skill lotm-buat-bab. Naskah dan rekamannya ada di Downloads\\Scriptora\\Ch ${n}.`
+    : `Buatkan animasi "${bab}". Ikuti AGENTS.md dan skill lotm-buat-bab. Naskah dan rekamannya ada di Downloads\\Scriptora\\${bab}; tanyakan nomor babnya dulu.`;
+};
 const naskahAdegan = (h) => h.adegan.map((a, i) => `${i + 1}. [${a.latar}] ${(a.tokoh || []).map((t) => `${t.nama}: ${t.ekspresi}, ${t.gerakan}`).join('; ') || 'tanpa tokoh'}${a.aksi ? `\nAksi: ${a.aksi}` : ''}\n${a.pembicara ? `${a.pembicara} berbicara` : 'Narator'}: ${tanpaTag(a.narasi)}`).join('\n\n');
 function salinSingkat() { return ingat('carasalin') === 'singkat'; }
 async function eksporPrompt(bab, judul, h) {
@@ -732,7 +744,7 @@ async function eksporPrompt(bab, judul, h) {
 }
 function tampilCaraSalin() {
   for (const r of document.querySelectorAll('[name=carasalin]')) r.checked = r.value === (salinSingkat() ? 'singkat' : 'lengkap');
-  $('#salinanimasi').textContent = salinSingkat() ? 'Salin prompt singkat' : 'Salin prompt lengkap';
+  $('#salinanimasi').textContent = hasilAnimasi() === 'agent' ? 'Salin perintah agent' : salinSingkat() ? 'Salin prompt singkat' : 'Salin prompt lengkap';
 }
 
 // titik sambung antar bab, dari cekpoin yang tersimpan di naskah
@@ -783,8 +795,10 @@ function teksFolder(bab, h) {
 function promptAnimasi(judul, h, bab) {
   const daftar = (aset) => aset.map((a) => `- ${a.nama}: ${a.ciri}${a.gambar ? ` [acuan terlampir: ${a.berkas}]` : ''}`
     + (a.atribut || '').split('\n').filter((b) => b.trim()).map((b) => `\n  - ${b.trim()}`).join('')).join('\n');
+  const cerita = `TOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}${teksSambungan(h)}\n\nNASKAH ADEGAN:\n${naskahAdegan(h)}`;
+  if (hasilAnimasi() === 'agent') return `Buatkan animasi cerita "${judul}".\nBerkas ini hanya berisi cerita. Aturan gaya dan langkah kerjanya ada di AGENTS.md di folder proyek.\n\n${cerita}`;
   const teks = teksEfek(efekDipilih());
-  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}${teksSambungan(h)}\n\nNASKAH ADEGAN:\n${naskahAdegan(h)}${teks ? `\n\n${teks}` : ''}${teksFolder(bab, h)}`;
+  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\n${cerita}${teks ? `\n\n${teks}` : ''}${teksFolder(bab, h)}`;
 }
 
 // pilihan model khusus cerita, disimpan per proyek
@@ -858,7 +872,11 @@ function isiCerita(untuk, h, judul) {
   $('#salinanimasi').onclick = async (e) => {
     e.preventDefault(); // tombol ada di summary: jangan ikut buka/tutup
     try {
-      if (salinSingkat()) {
+      if (hasilAnimasi() === 'agent') {
+        const nama = await eksporPrompt(namaBabUnduhan(stem), judul, h);
+        await navigator.clipboard.writeText(perintahAgent(namaBabUnduhan(stem)));
+        $('#pesananimasi').textContent = `Perintah disalin dan ${nama} disimpan. Tempel di Kiro atau Kimi yang dibuka di ${folderProyek() || 'folder proyek'}.`;
+      } else if (salinSingkat()) {
         // ditulis ulang tiap disalin, supaya isinya sesuai pilihan efek saat ini
         const nama = await eksporPrompt(namaBabUnduhan(stem), judul, h);
         await navigator.clipboard.writeText(perintahBaca(nama) + teksFolder(namaBabUnduhan(stem), h));
@@ -878,29 +896,41 @@ function isiCerita(untuk, h, judul) {
   $('#hasilcerita').hidden = false;
 }
 
-// perabot dari zip yang dirender: disetujui = disalin ke folder proyek
+// tempat, tokoh, dan perabot dari zip yang dirender: disetujui = masuk pustaka di folder proyek
+const JENIS_BARU = {lokasi: 'Tempat', tokoh: 'Tokoh', perabot: 'Perabot'};
+const STATUS_BARU = {baru: 'Baru', diperbarui: 'Diperbarui', disetujui: 'Disetujui'};
+let menyimpanBaru = false;
 async function tampilPerabot() {
   const untuk = id, stem = ceritaStem, proyek = folderProyek();
-  $('#kartuperabot').hidden = true;
-  if (!stem) return;
+  if (!stem) { $('#kartuperabot').hidden = true; return; }
   const daftar = await invoke('perabot_bab', {id: untuk, stem, proyek}).catch(() => []);
-  if (untuk !== id || stem !== ceritaStem || !daftar?.length) return;
-  $('#pesanperabot').textContent = proyek ? '' : 'Isi Folder proyek di kotak Prompt animasi dulu.';
-  $('#daftarperabot').replaceChildren(...daftar.map((p) => {
-    const atur = (label, ya) => el('button', {type: 'button', textContent: label, disabled: !proyek, onclick: async () => {
-      try {
-        await invoke('atur_perabot', {id: untuk, stem, proyek, nama: p.nama, tempat: p.tempat, ya});
-        await tampilPerabot();
-        pilihanBerubah(); // txt prompt ikut memuat perabot yang baru disetujui
-      } catch (e) { $('#pesanperabot').textContent = String(e); }
-    }});
-    return el('div', {className: 'perabot'}, el('b', {textContent: p.nama}),
-      el('small', {textContent: `${p.tempat}${p.disetujui ? (p.beda ? ' · versi lama disetujui' : ' · disetujui') : ''}`}),
-      el('p', {className: 'tombol'},
-        !p.disetujui || p.beda ? atur(p.beda ? 'Setujui versi baru' : 'Setujui', true) : '',
-        p.disetujui ? atur('Batalkan persetujuan', false) : ''));
-  }));
-  $('#kartuperabot').hidden = false;
+  if (untuk !== id || stem !== ceritaStem) return;
+  $('#kartuperabot').hidden = !daftar?.length;
+  if (!daftar?.length) return;
+  if (!menyimpanBaru) $('#pesanperabot').textContent = proyek ? '' : 'Isi Folder proyek di kotak Prompt animasi dulu.';
+  const atur = (label, isi, ya, utama) => el('button', {type: 'button', className: utama ? 'utama' : '', textContent: label, disabled: !proyek || menyimpanBaru, onclick: async () => {
+    menyimpanBaru = true;
+    for (const b of document.querySelectorAll('#daftarperabot .tombol button')) b.disabled = true;
+    $('#pesanperabot').textContent = ya ? 'Menyimpan dan menguji pustaka…' : 'Membatalkan…';
+    let pesan;
+    try {
+      await invoke('atur_perabot', {id: untuk, stem, proyek, bab: namaBabUnduhan(stem), kunci: isi.map((p) => p.kunci), ya});
+      pesan = ya ? 'Tersimpan. Bab berikutnya sudah bisa memakainya.' : 'Persetujuan dibatalkan; versi sebelumnya kembali.';
+      if (hasilAnimasi() !== 'agent') pilihanBerubah(); // txt prompt ikut memuat perabot yang baru disetujui
+    } catch (e) { pesan = String(e); }
+    menyimpanBaru = false;
+    await tampilPerabot();
+    if (stem === ceritaStem) $('#pesanperabot').textContent = pesan;
+  }});
+  const menunggu = daftar.filter((p) => p.status !== 'disetujui');
+  $('#daftarperabot').replaceChildren(...daftar.map((p) => el('div', {className: 'perabot'},
+    p.gambar ? el('button', {type: 'button', className: 'cuplikan', ariaLabel: `Perbesar gambar ${p.nama}`, onclick: () => { $('#gambarbesar').src = p.gambar; $('#gambarbesar').alt = p.nama; $('#lihatgambar').showModal(); }}, el('img', {src: p.gambar, alt: ''})) : el('span', {className: 'cuplikan', textContent: 'tanpa gambar'}),
+    el('div', {},
+      el('b', {textContent: p.nama}),
+      el('small', {textContent: [JENIS_BARU[p.jenis], p.tempat].filter(Boolean).join(' · ')}),
+      el('small', {className: `status ${p.status}`, textContent: STATUS_BARU[p.status]}),
+      el('p', {className: 'tombol'}, p.status === 'disetujui' ? atur('Batalkan persetujuan', [p], false) : atur(p.status === 'diperbarui' ? 'Setujui versi baru' : 'Setujui', [p], true))))),
+    menunggu.length > 1 ? el('p', {className: 'tombol'}, atur(`Setujui semua (${menunggu.length})`, menunggu, true, true)) : '');
 }
 
 function barisLatar(untuk, t) {
