@@ -462,11 +462,11 @@ Angka di bawah untuk kanvas 1080x1920. lantaiY = garis tempat lantai bertemu tem
 - Tiruan di canvas 2D dan menempel pada permukaan. Lantai basah atau mengilap hanya bila tempatnya memang begitu, dan hanya memantulkan cahaya, bukan tokoh.
 
 13. INSTANCING
-- Benda yang muncul berulang di tempat itu (misalnya buku di rak, jendela gedung, tiang pagar, kursi kedai, lampu jalan) digambar dengan satu fungsi, dipakai berkali-kali dengan variasi kecil.
+- Butir ini HANYA untuk figuran (NPC). Barang, perabot, dan properti tidak diubah atau ditambah karena butir ini.
 - Tempat umum (pasar, alun-alun, jalan kota, kedai, stasiun) tidak boleh sepi: tampilkan 3 sampai 6 figuran dari satu fungsi, berbeda tinggi, warna syal, topi, dan kecepatan. Pakai figuran di panduan (pedagang, warga, pengamen, anak-anak) bila cocok.
 - Figuran beraktivitas sesuai tempatnya: lalu-lalang dua arah, menawar dagangan, memikul barang, menyapu, mengobrol, minum. Kaki tidak meluncur, dan gerak mereka tidak serempak.
 - Figuran berada di belakang tokoh utama, yang lebih jauh lebih kecil dan pucat, tidak menutupi wajah, aksi, atau benda cerita, dan mulutnya tidak bergerak. Saat kembali ke tempat yang sama, orangnya tetap sama.
-- Tempat pribadi atau rahasia, dan tempat yang menurut narasi lengang, tetap sepi. Jangan menambah benda atau orang hanya demi efek.
+- Tempat pribadi atau rahasia, dan tempat yang menurut narasi lengang, tetap sepi. Jangan menambah orang hanya demi efek.
 
 14. PRACTICAL LIGHT
 - Untuk adegan yang memang gelap atau remang: sumber cahayanya benda yang terlihat di tempat itu (lampu gas, lilin, perapian, lampu jalan, jendela). Gelapkan adegan dengan globalCompositeOperation "multiply", lalu beri kolam cahaya sesuai warna sumbernya di sekitarnya.
@@ -505,10 +505,18 @@ const hasilAnimasi = () => (ingat('hasilanimasi') === 'video' ? 'video' : 'kode'
 function tampilHasil() {
   for (const r of document.querySelectorAll('[name=hasilanimasi]')) r.checked = r.value === hasilAnimasi();
 }
+// pilihan berubah: txt bab yang terbuka ditulis ulang. Diantrikan supaya tulisan terakhir yang menang.
+let segarkanTxt = null, antreTxt = Promise.resolve();
+function pilihanBerubah() {
+  $('#pesananimasi').textContent = '';
+  if (segarkanTxt) antreTxt = antreTxt.then(segarkanTxt)
+    .then((nama) => { $('#pesananimasi').textContent = `${nama} diperbarui.`; })
+    .catch((e) => { $('#pesananimasi').textContent = `Txt belum diperbarui: ${e}`; });
+}
 function simpanEfek(dipilih) {
   try { localStorage.setItem('efekdipilih', JSON.stringify([...dipilih])); } catch {}
   tampilEfek(dipilih);
-  $('#pesananimasi').textContent = '';
+  pilihanBerubah();
 }
 function tampilEfek(dipilih) {
   for (const c of document.querySelectorAll('#daftarefek input')) c.checked = dipilih.has(c.value);
@@ -533,8 +541,8 @@ $('#carasalin').onchange = (e) => {
 };
 $('#hasilanimasi').onchange = (e) => {
   try { localStorage.setItem('hasilanimasi', e.target.value); } catch {}
-  $('#pesananimasi').textContent = '';
   tampilHasil();
+  pilihanBerubah();
 };
 
 // tag suara hanya untuk TTS, tidak ikut jadi teks di layar atau hitungan kata
@@ -692,11 +700,25 @@ function tampilCaraSalin() {
   $('#salinanimasi').textContent = salinSingkat() ? 'Salin prompt singkat' : 'Salin prompt lengkap';
 }
 
+// titik sambung antar bab, dari cekpoin yang tersimpan di naskah
+function teksSambungan(h) {
+  const baris = [];
+  if (h.sebelumnya) baris.push(`- Bab sebelumnya (${h.sebelumnya.judul}) berakhir di titik ini: ${h.sebelumnya.cekpoin}\n  Pembukaan video dan adegan pertama berangkat dari keadaan itu: tempat, posisi, pakaian, dan barang tokoh sama, kecuali naskah adegan di bawah memulai di tempat lain.`);
+  if (h.cekpoin) baris.push(`- Bab ini berakhir di titik ini: ${h.cekpoin}\n  Adegan terakhir dan penutup video memperlihatkan keadaan itu, supaya bab berikutnya bisa menyambung.`);
+  return baris.length ? `\n\nSAMBUNGAN ANTAR BAB:\n${baris.join('\n')}` : '';
+}
+function tampilCekpoin(h) {
+  $('#kartucekpoin').hidden = !h.cekpoin;
+  $('#ringkascekpoin').textContent = h.sebelumnya ? `menyambung dari ${h.sebelumnya.judul}` : 'bab sebelumnya belum punya cerita';
+  $('#cekpoinlalu').textContent = h.sebelumnya ? `Mulai dari: ${h.sebelumnya.cekpoin}` : '';
+  $('#cekpoinini').textContent = `Berhenti di: ${h.cekpoin || ''}`;
+}
+
 function promptAnimasi(judul, h) {
   const daftar = (aset) => aset.map((a) => `- ${a.nama}: ${a.ciri}${a.gambar ? ` [acuan terlampir: ${a.berkas}]` : ''}`
     + (a.atribut || '').split('\n').filter((b) => b.trim()).map((b) => `\n  - ${b.trim()}`).join('')).join('\n');
   const teks = teksEfek(efekDipilih());
-  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}\n\nNASKAH ADEGAN:\n${naskahAdegan(h)}${teks ? `\n\n${teks}` : ''}`;
+  return `Buatkan animasi cerita "${judul}" dari naskah di bawah.\n\n${aturan(HASIL[hasilAnimasi()])}\n\nTOKOH:\n${daftar(h.tokoh)}\n\nLATAR:\n${daftar(h.latar)}${teksSambungan(h)}\n\nNASKAH ADEGAN:\n${naskahAdegan(h)}${teks ? `\n\n${teks}` : ''}`;
 }
 
 // pilihan model khusus cerita, disimpan per proyek
@@ -758,6 +780,7 @@ function isiCerita(untuk, h, judul) {
   const narasi = h.adegan.map((a) => a.narasi.trim()).join(' ');
   $('#katanarasi').textContent = `${tanpaTag(narasi).split(' ').filter(Boolean).length} kata`;
   $('#adegan').value = naskahAdegan(h);
+  tampilCekpoin(h);
   $('#daftaradegan').replaceChildren(...h.adegan.map((a) => el('li', {},
     el('p', {className: 'info'}, el('b', {textContent: a.pembicara || 'Narator'}), el('span', {textContent: a.latar})),
     el('p', {textContent: tanpaTag(a.narasi)}),
@@ -765,6 +788,7 @@ function isiCerita(untuk, h, judul) {
   tampilSuara(h);
   $('#daftarlatar').replaceChildren(...h.latar.map((t) => barisLatar(untuk, t)));
   const stem = ceritaStem;
+  segarkanTxt = () => eksporPrompt(namaBabUnduhan(stem), judul, h);
   $('#salinanimasi').onclick = async (e) => {
     e.preventDefault(); // tombol ada di summary: jangan ikut buka/tutup
     try {

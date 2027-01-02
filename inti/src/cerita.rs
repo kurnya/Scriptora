@@ -129,9 +129,28 @@ pub struct Cerita {
     /// Gaya bicara narator untuk kolom Style di AI Studio.
     pub gaya: String,
     pub adegan: Vec<Adegan>,
+    /// Keadaan di akhir bab, titik sambung bab berikutnya.
+    pub cekpoin: String,
 }
 
-pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -> String {
+/// Titik akhir cerita. Naskah lama tanpa cekpoin: diambil dari adegan terakhir yang punya peragaan.
+pub fn cekpoin(c: &Cerita) -> String {
+    if !c.cekpoin.trim().is_empty() {
+        return c.cekpoin.trim().into();
+    }
+    c.adegan.iter().rev().find(|a| !a.aksi.trim().is_empty())
+        .map(|a| format!("Tempat: {}. {}", a.latar.trim(), a.aksi.trim())).unwrap_or_default()
+}
+
+pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh], sebelum: &str) -> String {
+    let sambung = if sebelum.is_empty() {
+        String::new()
+    } else {
+        format!("Cerita ini bersambung. Bab sebelumnya berakhir di titik ini: {sebelum}\n\
+                 Adegan pertama melanjutkan dari titik itu (tempat, posisi tokoh, pakaian, dan barang yang sama), \
+                 kecuali teks bab ini jelas memulai di tempat atau waktu lain; kalau begitu, perlihatkan perpindahannya. \
+                 Jangan menceritakan ulang bab sebelumnya dan jangan menambah kejadian.\n")
+    };
     let dikenal = lama.iter()
         .map(|t| if t.atribut.trim().is_empty() { t.nama.clone() } else { format!("{} [{}]", t.nama, t.atribut.trim().replace('\n', "; ")) })
         .collect::<Vec<_>>().join(", ");
@@ -177,8 +196,11 @@ pub fn susun_prompt(judul: &str, teks: &str, lama: &[Tokoh], tempat: &[Tokoh]) -
              di teks, masing-masing sebagai adegan sendiri dengan \"pembicara\" berisi nama tokohnya dan \"narasi\" berisi \
              ucapannya saja, tanpa tanda kutip. Utamakan tokoh utama; tokoh lain hanya kalau ucapannya penting. \
              Untuk ucapan tokoh, isi \"gaya\" adegan itu dengan arahan singkat berbahasa Inggris.\n\
+             {sambung}\
+             Di \"cekpoin\" tulis 2 sampai 3 kalimat tentang keadaan di AKHIR bab ini (bukan pertanyaan penutup): \
+             tempat terakhir, siapa yang ada di sana dan posisinya, yang dipakai atau dipegang, dan urusan yang belum selesai.\n\
              Balas HANYA JSON tanpa format markdown, bentuknya: \
-             {{\"gaya\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\",\"suara\":\"\",\"atribut\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"aksi\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
+             {{\"gaya\":\"\",\"cekpoin\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ciri\":\"\",\"suara\":\"\",\"atribut\":\"\"}}],\"latar\":[{{\"nama\":\"\",\"ciri\":\"\"}}],\"adegan\":[{{\"narasi\":\"\",\"pembicara\":\"\",\"gaya\":\"\",\"latar\":\"\",\"aksi\":\"\",\"tokoh\":[{{\"nama\":\"\",\"ekspresi\":\"\",\"gerakan\":\"\"}}]}}]}}\n\n\
              ### {judul}\n{teks}")
 }
 
@@ -285,7 +307,7 @@ mod uji {
         assert_eq!(tambah_kamus(&mut k, "{\"kamus\":[{\"nama\":\"Klein\",\"atribut\":[\"Syal: biru\"]}]}"), Some(1));
         assert!(k[0].atribut.ends_with("syal 3: biru") && k[1].atribut == "topi kerudung: abu #8a7a72");
         assert_eq!(tambah_kamus(&mut k, "{\"kamus\": rusak"), None);
-        assert!(susun_prompt("b", "t", &k, &[]).contains("Melissa [topi kerudung: abu #8a7a72]"));
+        assert!(susun_prompt("b", "t", &k, &[], "").contains("Melissa [topi kerudung: abu #8a7a72]"));
         let d: Tokoh = serde_json::from_str("{\"atribut\":[\"a: 1\",\"b: 2\"]}").unwrap();
         assert_eq!(d.atribut, "a: 1\nb: 2");
     }
@@ -296,7 +318,17 @@ mod uji {
         let mut lama = vec![tokoh("Klein", "Puck"), tokoh("Melissa", "")];
         gabung(&mut lama, &[tokoh("Klein", "Orus"), tokoh("Melissa", "leda"), tokoh("Benson", "Suara Karangan")]);
         assert_eq!(lama.iter().map(|t| t.suara.as_str()).collect::<Vec<_>>(), ["Puck", "Leda", ""]);
-        assert!(susun_prompt("b", "t", &lama, &[]).contains("Klein = Puck, Melissa = Leda"));
+        assert!(susun_prompt("b", "t", &lama, &[], "").contains("Klein = Puck, Melissa = Leda"));
+    }
+
+    #[test]
+    fn cekpoin_menyambung_bab() {
+        assert!(!susun_prompt("b", "t", &[], &[], "").contains("bersambung"));
+        assert!(susun_prompt("b", "t", &[], &[], "Klein di tangga.").contains("berakhir di titik ini: Klein di tangga."));
+        let mut c = baca(r#"{"adegan":[{"narasi":"a","latar":"Kantor","aksi":"Klein duduk."},{"narasi":"Lalu?"}]}"#).unwrap();
+        assert_eq!(cekpoin(&c), "Tempat: Kantor. Klein duduk.");
+        c.cekpoin = " Di lorong. ".into();
+        assert_eq!(cekpoin(&c), "Di lorong.");
     }
 
     #[test]
@@ -307,7 +339,7 @@ mod uji {
         assert_eq!((lama.len(), lama[0].ciri.as_str(), lama[1].nama.as_str()), (2, "suntinganku", "Melissa"));
         assert!(baca("maaf, tidak bisa").is_err() && baca("} {").is_err() && baca("{\"adegan\":[]}").is_err());
         assert_eq!((c.latar.len(), c.latar[0].nama.as_str()), (1, "kamar"));
-        let p = susun_prompt("Bab 1", "isi", &lama, &c.latar);
+        let p = susun_prompt("Bab 1", "isi", &lama, &c.latar, "");
         assert!(p.contains("klein, Melissa") && p.contains("kamar ()") && p.contains("\"aksi\":"));
         assert_eq!(baca("{\"adegan\":[{\"narasi\":\"a\",\"aksi\":\"masuk\"}]}").unwrap().adegan[0].aksi, "masuk");
     }

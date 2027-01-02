@@ -789,6 +789,16 @@ pub fn daftar_cerita(app: AppHandle, id: String) -> Result<Vec<String>, String> 
         .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(String::from)).collect())
 }
 
+/// (judul, cekpoin) bab tepat sebelum `stem`; `None` bila bab itu belum punya cerita.
+fn sebelumnya(folder: &Path, stem: &str) -> Option<(String, String)> {
+    let mut bab = proyek::daftar_bab(folder);
+    let i = bab.iter().position(|b| b.stem == stem)?.checked_sub(1)?;
+    let b = bab.swap_remove(i);
+    let p = berkas_cerita(folder, &b.stem).ok().filter(|p| p.is_file())?;
+    let isi = cerita::cekpoin(&baca_json::<cerita::Cerita>(&p).ok()?);
+    (!isi.is_empty()).then_some((b.judul, isi))
+}
+
 #[tauri::command(async)]
 pub fn info_cerita(app: AppHandle, id: String, stem: String) -> Result<Value, String> {
     let folder = dir(&app, &id)?;
@@ -797,7 +807,8 @@ pub fn info_cerita(app: AppHandle, id: String, stem: String) -> Result<Value, St
         return Ok(json!({ "adegan": null }));
     }
     let n: cerita::Cerita = baca_json(&p)?;
-    Ok(json!({ "tokoh": aset_bab(&folder, "tokoh", &n.tokoh)?, "latar": aset_bab(&folder, "latar", &n.latar)?, "gaya": n.gaya, "adegan": n.adegan }))
+    Ok(json!({ "tokoh": aset_bab(&folder, "tokoh", &n.tokoh)?, "latar": aset_bab(&folder, "latar", &n.latar)?, "gaya": n.gaya, "cekpoin": cerita::cekpoin(&n),
+        "sebelumnya": sebelumnya(&folder, &stem).map(|(judul, isi)| json!({ "judul": judul, "cekpoin": isi })), "adegan": n.adegan }))
 }
 
 /// Seluruh tokoh proyek, untuk halaman Kamus karakter.
@@ -842,11 +853,16 @@ pub fn buat_cerita(app: AppHandle, id: String, stem: String, model: Vec<String>)
         return Err("Bab ini tidak punya teks.".into());
     }
     let (tokoh, latar) = (aset(&folder, "tokoh")?.0, aset(&folder, "latar")?.0);
-    let prompt = cerita::susun_prompt(&b.judul, &teks, &baca_json::<Vec<Tokoh>>(&tokoh)?, &baca_json::<Vec<Tokoh>>(&latar)?);
+    let lalu = sebelumnya(&folder, &stem);
+    let prompt = cerita::susun_prompt(&b.judul, &teks, &baca_json::<Vec<Tokoh>>(&tokoh)?, &baca_json::<Vec<Tokoh>>(&latar)?, lalu.as_ref().map_or("", |x| x.1.as_str()));
     let catat = |t: String| {
         let _ = app.emit("log-cerita", t);
     };
     catat(format!("{}: {} kata dibaca, {} tokoh dan {} latar tersimpan ikut dikirim.", b.judul, teks.split_whitespace().count(), baca_json::<Vec<Tokoh>>(&tokoh)?.len(), baca_json::<Vec<Tokoh>>(&latar)?.len()));
+    catat(match &lalu {
+        Some((judul, _)) => format!("Cekpoin {judul} ikut dikirim: cerita menyambung dari sana."),
+        None => "Bab sebelumnya belum punya cerita: dibuat tanpa cekpoin.".into(),
+    });
     let naskah = cerita::baca(&tanya_model(&app, &id, &s, &prompt, "log-cerita")?)?;
     catat(format!("Jawaban diterima: {} adegan, {} tokoh, {} latar. Menyimpan...", naskah.adegan.len(), naskah.tokoh.len(), naskah.latar.len()));
     masih_ada(&folder)?;
