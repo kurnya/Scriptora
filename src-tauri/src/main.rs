@@ -114,7 +114,7 @@ fn main() {
             suara::buat_mp3, suara::batal_mp3, suara::kunci_groq, suara::tambah_kunci_groq, suara::hapus_kunci_groq, video::periksa_groq, video::pilih_mode,
             video::info_proyek, video::simpan_proyek, video::gambar_proyek, video::pratinjau_video, video::model_whisper, video::pasang_gpu, video::cek_gpu, video::pilih_model, video::buat_video,
             video::batal_video, video::daftar_video, video::buat_thumbnail, video::simpan_desk, video::tandai_unggah, video::putar_video, video::buka_unggah, video::buka_studio, video::buat_deskripsi,
-            video::info_cerita, video::semua_tokoh, video::tambah_tokoh, video::hapus_tokoh, video::daftar_cerita, video::buat_cerita, video::simpan_aset, video::tambah_kamus, video::pilih_gambar_aset, video::gambar_aset,
+            video::info_cerita, video::semua_tokoh, video::tambah_tokoh, video::semua_latar, video::hapus_aset, video::gabung_aset, video::perabot_bab, video::atur_perabot, video::perabot_disetujui, video::daftar_cerita, video::buat_cerita, video::simpan_aset, video::tambah_kamus, video::pilih_gambar_aset, video::gambar_aset,
             video::daftar_short, video::tambah_short, video::ganti_short, video::render_short, video::batal_render, video::simpan_render, video::putar_short, video::buat_caption, video::simpan_caption, video::tandai_short,
             video::model_teks, video::hapus_blok, video::info_profil, video::simpan_profil, video::gambar_profil, video::maskot_profil, video::impor_epub, video::buka_video, video::ekspor_prompt
         ])

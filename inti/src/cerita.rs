@@ -30,6 +30,63 @@ pub struct Tokoh {
     /// Kamus karakter: satu atribut per baris, "jenis: rincian" (rambut, syal, topi, jas, barang, ...).
     #[serde(deserialize_with = "baris_atribut")]
     pub atribut: String,
+    /// Nama lain bekas entri yang digabung ke sini, satu per baris.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub alias: String,
+}
+
+/// Nama utama atau salah satu nama lamanya (huruf besar-kecil dianggap sama).
+pub fn cocok(t: &Tokoh, nama: &str) -> bool {
+    let nama = nama.trim();
+    std::iter::once(t.nama.as_str()).chain(t.alias.lines()).any(|x| x.trim().eq_ignore_ascii_case(nama))
+}
+
+// nama utama didahulukan daripada alias
+fn letak(semua: &[Tokoh], nama: &str) -> Option<usize> {
+    semua.iter().position(|t| t.nama.trim().eq_ignore_ascii_case(nama.trim())).or_else(|| semua.iter().position(|t| cocok(t, nama)))
+}
+
+/// Entri `dari` dilebur ke `ke`: isian tujuan menang, yang kosong diisi, nama lama jadi alias.
+pub fn satukan(semua: &mut Vec<Tokoh>, dari: &str, ke: &str) -> bool {
+    let (Some(a), Some(b)) = (semua.iter().position(|t| t.nama == dari), semua.iter().position(|t| t.nama == ke)) else { return false };
+    if a == b {
+        return false;
+    }
+    let lama = semua[a].clone();
+    let t = &mut semua[b];
+    if t.ciri.trim().is_empty() {
+        t.ciri = lama.ciri;
+    }
+    if t.suara.is_empty() {
+        t.suara = lama.suara;
+    }
+    gabung_atribut(&mut t.atribut, &lama.atribut);
+    for n in std::iter::once(lama.nama.as_str()).chain(lama.alias.lines()) {
+        if !cocok(t, n) {
+            if !t.alias.is_empty() {
+                t.alias.push('\n');
+            }
+            t.alias.push_str(n);
+        }
+    }
+    semua.remove(a);
+    true
+}
+
+/// Naskah lama masih menyebut nama yang sudah digabung: diganti nama utamanya (tidak disimpan).
+pub fn pakai_nama_utama(c: &mut Cerita, tokoh: &[Tokoh], latar: &[Tokoh]) {
+    let ganti = |n: &mut String, semua: &[Tokoh]| {
+        if let Some(i) = letak(semua, n).filter(|_| !n.trim().is_empty()) {
+            n.clone_from(&semua[i].nama);
+        }
+    };
+    for a in &mut c.adegan {
+        ganti(&mut a.latar, latar);
+        ganti(&mut a.pembicara, tokoh);
+        a.tokoh.iter_mut().for_each(|p| ganti(&mut p.nama, tokoh));
+    }
+    c.tokoh.iter_mut().for_each(|t| ganti(&mut t.nama, tokoh));
+    c.latar.iter_mut().for_each(|t| ganti(&mut t.nama, latar));
 }
 
 /// Model kadang mengirim daftar, bukan satu teks; keduanya diterima supaya naskahnya tidak gagal.
@@ -91,7 +148,7 @@ pub fn tambah_kamus(lama: &mut Vec<Tokoh>, teks: &str) -> Option<usize> {
             continue;
         }
         gabung(lama, &[Tokoh { nama: nama.into(), ..Default::default() }]);
-        if let Some(t) = lama.iter_mut().find(|t| t.nama.eq_ignore_ascii_case(nama)) {
+        if let Some(t) = letak(lama, nama).map(|i| &mut lama[i]) {
             n += baru.atribut.lines().filter(|b| tambah_atribut(&mut t.atribut, b.trim())).count();
         }
     }
@@ -230,7 +287,7 @@ pub fn gabung(lama: &mut Vec<Tokoh>, baru: &[Tokoh]) {
         if nama.is_empty() {
             continue;
         }
-        let i = lama.iter().position(|x| x.nama.eq_ignore_ascii_case(nama)).unwrap_or_else(|| {
+        let i = letak(lama, nama).unwrap_or_else(|| {
             lama.push(Tokoh { nama: nama.into(), ciri: t.ciri.clone(), ..Default::default() });
             lama.len() - 1
         });
@@ -244,7 +301,7 @@ pub fn gabung(lama: &mut Vec<Tokoh>, baru: &[Tokoh]) {
 /// Tambah tokoh dari tabel kamus. Nama kosong atau sudah ada ditolak (huruf besar-kecil dianggap sama).
 pub fn tambah_tokoh(semua: &mut Vec<Tokoh>, nama: &str) -> bool {
     let nama = nama.trim();
-    if nama.is_empty() || semua.iter().any(|t| t.nama.trim().eq_ignore_ascii_case(nama)) {
+    if nama.is_empty() || semua.iter().any(|t| cocok(t, nama)) {
         return false;
     }
     semua.push(Tokoh { nama: nama.into(), ..Default::default() });
@@ -289,6 +346,27 @@ mod uji {
         let c = baca_caption("ini: {\"youtube\":\"A #x\",\"tiktok\":\"B\"}").unwrap();
         assert!(c["tiktok"].as_str().unwrap().starts_with('B'));
         assert!(baca_caption("{\"youtube\":\"A\"}").is_err() && baca_caption("} {").is_err() && baca_caption("-").is_err());
+    }
+
+    #[test]
+    fn gabung_entri_ganda() {
+        let t = |nama: &str, atribut: &str| Tokoh { nama: nama.into(), atribut: atribut.into(), ..Default::default() };
+        let mut k = vec![t("Orianna", "syal: hijau"), Tokoh { ciri: "sanggul".into(), suara: "Kore".into(), ..t("Nyonya Orianna", "syal: merah\njas: hitam") }];
+        assert!(!satukan(&mut k, "Orianna", "orianna") && !satukan(&mut k, "Tidak Ada", "Orianna"));
+        assert!(satukan(&mut k, "Nyonya Orianna", "Orianna"));
+        // tujuan menang; yang kosong diisi dari asal
+        assert_eq!((k.len(), k[0].atribut.as_str(), k[0].ciri.as_str(), k[0].suara.as_str()), (1, "syal: hijau\njas: hitam", "sanggul", "Kore"));
+        // nama lama tidak muncul lagi sebagai entri baru
+        gabung(&mut k, &[t("nyonya orianna", "topi: biru")]);
+        assert!(k.len() == 1 && k[0].atribut.contains("topi: biru"));
+        assert!(!tambah_tokoh(&mut k, "Nyonya Orianna"));
+        assert_eq!(tambah_kamus(&mut k, "{\"kamus\":[{\"nama\":\"Nyonya Orianna\",\"atribut\":[\"mata: cokelat\"]}]}"), Some(1));
+        // naskah lama tampil dengan nama utama
+        let mut c = baca("{\"adegan\":[{\"narasi\":\"a\",\"pembicara\":\"Nyonya Orianna\",\"latar\":\"Kedai Lama\",\"tokoh\":[{\"nama\":\"Nyonya Orianna\"}]}]}").unwrap();
+        let mut l = vec![t("Kedai", ""), t("Kedai Lama", "")];
+        assert!(satukan(&mut l, "Kedai Lama", "Kedai"));
+        pakai_nama_utama(&mut c, &k, &l);
+        assert_eq!((c.adegan[0].pembicara.as_str(), c.adegan[0].latar.as_str(), c.adegan[0].tokoh[0].nama.as_str()), ("Orianna", "Kedai", "Orianna"));
     }
 
     #[test]

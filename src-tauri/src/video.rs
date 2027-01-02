@@ -1,4 +1,5 @@
 //! Video, thumbnail, daftar video, deskripsi, tampilan proyek, dan impor EPUB.
+use inti::perabot::Perabot;
 use crate::suara::{baca_cfg, daftar_groq, berkas_bersama, berkas_cfg, daftar_kunci, simpan};
 use crate::{akar, dir, dokumen, pasang};
 use inti::cerita::{self, Tokoh};
@@ -585,9 +586,51 @@ fn render_zip(app: &AppHandle, id: &str, stem: String, ganti: Option<u64>) -> Re
         return Err(galat);
     }
     app.asset_protocol_scope().allow_file(&keluar).map_err(|e| format!("Video tidak bisa dibuka: {e}"))?;
+    // zip dihapus saat video disimpan, jadi perabot barunya dicatat sekarang
+    if let Err(e) = catat_perabot(&folder, &stem, &inti::perabot::dari_zip(&zip)) {
+        let _ = app.emit("log-video", format!("Perabot baru tidak tercatat: {e}"));
+    }
     let jalur = keluar.to_string_lossy().into_owned();
     *RENDER_HASIL.lock().unwrap() = Some(Tinjauan { folder, video: keluar, zip, stem, judul, ganti });
     Ok(Some(jalur))
+}
+
+fn berkas_perabot(folder: &Path, stem: &str) -> Result<PathBuf, String> {
+    let p = berkas_cerita(folder, stem)?;
+    Ok(p.with_file_name("perabot").join(p.file_name().unwrap_or_default()))
+}
+
+fn catat_perabot(folder: &Path, stem: &str, baru: &[Perabot]) -> Result<(), String> {
+    let berkas = berkas_perabot(folder, stem)?;
+    fs::create_dir_all(berkas.parent().unwrap()).map_err(|e| e.to_string())?;
+    simpan(&berkas, &serde_json::to_vec_pretty(baru).map_err(|e| e.to_string())?)
+}
+
+/// Perabot baru dari zip bab ini, beserta status persetujuannya di folder proyek animasi.
+#[tauri::command(async)]
+pub fn perabot_bab(app: AppHandle, id: String, stem: String, proyek: String) -> Result<Value, String> {
+    let baru: Vec<Perabot> = baca_json(&berkas_perabot(&dir(&app, &id)?, &stem)?)?;
+    let sudah = if proyek.is_empty() { Vec::new() } else { inti::perabot::disetujui(Path::new(&proyek)) };
+    Ok(json!(baru.iter().map(|p| {
+        let s = sudah.iter().find(|x| x.tempat.eq_ignore_ascii_case(&p.tempat) && x.nama.eq_ignore_ascii_case(&p.nama));
+        json!({ "nama": p.nama, "tempat": p.tempat, "disetujui": s.is_some(), "beda": s.is_some_and(|x| x.kode != p.kode) })
+    }).collect::<Vec<_>>()))
+}
+
+#[tauri::command(async)]
+pub fn atur_perabot(app: AppHandle, id: String, stem: String, proyek: String, nama: String, tempat: String, ya: bool) -> Result<(), String> {
+    if proyek.is_empty() {
+        return Err("Isi Folder proyek di kotak Prompt animasi dulu.".into());
+    }
+    let baru: Vec<Perabot> = baca_json(&berkas_perabot(&dir(&app, &id)?, &stem)?)?;
+    let p = baru.iter().find(|p| p.nama == nama && p.tempat == tempat).ok_or("Perabot itu tidak ada di zip bab ini.")?;
+    inti::perabot::atur(Path::new(&proyek), p, ya)
+}
+
+#[tauri::command(async)]
+pub fn perabot_disetujui(proyek: String) -> Value {
+    json!(inti::perabot::disetujui(Path::new(&proyek)).iter()
+        .map(|p| json!({ "nama": p.nama, "tempat": p.tempat, "berkas": inti::perabot::berkas(&p.tempat) })).collect::<Vec<_>>())
 }
 
 /// Tombol Simpan sesudah ditinjau: video masuk tab Video, zip dihapus.
@@ -770,14 +813,14 @@ fn berkas_gambar(folder: &Path, jenis: &str, nama: &str) -> Result<PathBuf, Stri
 /// Aset yang muncul di satu naskah, dengan ciri dari daftar bersama.
 fn aset_bab(folder: &Path, jenis: &str, dipakai: &[Tokoh]) -> Result<Vec<Value>, String> {
     let semua: Vec<Tokoh> = baca_json(&aset(folder, jenis)?.0)?;
-    let ada = |t: &&Tokoh| dipakai.iter().any(|x| x.nama.trim().eq_ignore_ascii_case(&t.nama));
+    let ada = |t: &&Tokoh| dipakai.iter().any(|x| cerita::cocok(t, &x.nama));
     semua
         .iter()
         .filter(ada)
         .map(|t| {
             let g = berkas_gambar(folder, jenis, &t.nama)?;
             let berkas = g.strip_prefix(folder).unwrap_or(&g).to_string_lossy().replace('\\', "/");
-            Ok(json!({ "nama": t.nama, "ciri": t.ciri, "suara": t.suara, "atribut": t.atribut, "gambar": g.is_file(), "berkas": berkas }))
+            Ok(json!({ "nama": t.nama, "ciri": t.ciri, "suara": t.suara, "atribut": t.atribut, "alias": t.alias, "gambar": g.is_file(), "berkas": berkas }))
         })
         .collect()
 }
@@ -806,7 +849,8 @@ pub fn info_cerita(app: AppHandle, id: String, stem: String) -> Result<Value, St
     if !p.is_file() {
         return Ok(json!({ "adegan": null }));
     }
-    let n: cerita::Cerita = baca_json(&p)?;
+    let mut n: cerita::Cerita = baca_json(&p)?;
+    cerita::pakai_nama_utama(&mut n, &baca_json::<Vec<Tokoh>>(&aset(&folder, "tokoh")?.0)?, &baca_json::<Vec<Tokoh>>(&aset(&folder, "latar")?.0)?);
     Ok(json!({ "tokoh": aset_bab(&folder, "tokoh", &n.tokoh)?, "latar": aset_bab(&folder, "latar", &n.latar)?, "gaya": n.gaya, "cekpoin": cerita::cekpoin(&n),
         "sebelumnya": sebelumnya(&folder, &stem).map(|(judul, isi)| json!({ "judul": judul, "cekpoin": isi })), "adegan": n.adegan }))
 }
@@ -830,12 +874,46 @@ pub fn tambah_tokoh(app: AppHandle, id: String, nama: String) -> Result<(), Stri
     simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)
 }
 
+#[tauri::command(async)]
+pub fn semua_latar(app: AppHandle, id: String) -> Result<Value, String> {
+    let folder = dir(&app, &id)?;
+    let semua: Vec<Tokoh> = baca_json(&aset(&folder, "latar")?.0)?;
+    Ok(json!(aset_bab(&folder, "latar", &semua)?))
+}
+
+/// Sebelum hapus atau gabung yang pertama, daftar aslinya disalin sekali.
+fn cadangkan(berkas: &Path) -> Result<(), String> {
+    let salinan = berkas.with_extension("sebelum-rapikan.bak");
+    if !salinan.exists() {
+        fs::copy(berkas, salinan).map_err(|e| format!("Cadangan kamus gagal, tidak ada yang diubah: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Hanya keluar dari kamus; gambar dan naskah bab dibiarkan.
 #[tauri::command(async)]
-pub fn hapus_tokoh(app: AppHandle, id: String, nama: String) -> Result<(), String> {
-    let berkas = aset(&dir(&app, &id)?, "tokoh")?.0;
+pub fn hapus_aset(app: AppHandle, id: String, jenis: String, nama: String) -> Result<(), String> {
+    let berkas = aset(&dir(&app, &id)?, &jenis)?.0;
     let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
+    cadangkan(&berkas)?;
     semua.retain(|t| t.nama != nama);
+    simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+pub fn gabung_aset(app: AppHandle, id: String, jenis: String, dari: String, ke: String) -> Result<(), String> {
+    let folder = dir(&app, &id)?;
+    let berkas = aset(&folder, &jenis)?.0;
+    let mut semua: Vec<Tokoh> = baca_json(&berkas)?;
+    cadangkan(&berkas)?;
+    if !cerita::satukan(&mut semua, &dari, &ke) {
+        return Err("Entri asal atau tujuan tidak ada.".into());
+    }
+    // gambar acuan ikut kalau tujuan belum punya
+    let (lama, baru) = (berkas_gambar(&folder, &jenis, &dari)?, berkas_gambar(&folder, &jenis, &ke)?);
+    if lama.is_file() && !baru.exists() {
+        fs::copy(lama, baru).map_err(|e| e.to_string())?;
+    }
     simpan(&berkas, &serde_json::to_vec_pretty(&semua).map_err(|e| e.to_string())?)
 }
 

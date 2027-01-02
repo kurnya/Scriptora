@@ -195,13 +195,17 @@
         <p class="platform" id="jeniscerita" role="group" aria-label="Isi halaman"><button id="jeniscerita-teks" aria-pressed="true">Cerita</button><button id="jeniscerita-video" aria-pressed="false">Video</button><button id="jeniscerita-kamus" aria-pressed="false">Kamus karakter</button></p>
         <div id="halamankamus" hidden>
           <p class="balik"><button id="balikkamus">‹ Kembali ke bab</button></p>
-          <input id="caritokoh" type="search" placeholder="Cari nama, suara, ciri, atau atribut…" aria-label="Cari karakter" autocomplete="off">
+          <input id="caritokoh" type="search" placeholder="Cari nama, suara, ciri, atau atribut…" aria-label="Cari di kamus" autocomplete="off">
           <small id="hasilcari" role="status"></small>
           <div id="kamustokoh" class="kotak" aria-label="Kamus karakter">
             <h2>Kamus karakter <small>dipakai ulang di bab lain</small></h2>
             <form id="tambahtokoh" class="tombol"><input id="namatokoh" placeholder="Nama karakter baru" aria-label="Nama karakter baru" autocomplete="off"><button>Tambah karakter</button></form>
             <small id="pesankamus" role="status"></small>
             <div id="daftartokoh"></div>
+          </div>
+          <div class="kotak" aria-label="Kamus latar">
+            <h2>Kamus latar <small>tempat yang dipakai ulang</small></h2>
+            <div id="daftarlatarkamus"></div>
           </div>
         </div>
         <div id="pilihcerita"></div>
@@ -224,6 +228,7 @@
           <details class="kotak lipat" id="kartuprompt">
             <summary><div class="judulkartu"><h2>Prompt animasi</h2><button class="utama" id="salinanimasi">Salin prompt animasi</button></div><small id="pesananimasi" role="status"></small></summary>
             <p><small>Tempel di Claude, lalu lampirkan berkas suara narasi. Kalau memakai gambar acuan, lampirkan juga dari folder <b>cerita</b> (tombol Buka folder proyek).</small></p>
+            <label class="folderproyek">Folder proyek <input id="folderproyek" type="text" autocomplete="off" placeholder="D:\01Projek\LOTM VID"><small>Kalau diisi, prompt menyuruh AI membaca aturan di folder itu. Kosongkan kalau AI tidak bisa membuka folder.</small></label>
             <fieldset id="carasalin"><legend>Yang disalin</legend>
               <label><input type="radio" name="carasalin" value="lengkap"><span><b>Lengkap</b> seluruh prompt.</span></label>
               <label><input type="radio" name="carasalin" value="singkat"><span><b>Singkat</b> kalimat pendek; lampirkan berkas txt di Downloads\Scriptora.</span></label>
@@ -273,6 +278,11 @@
             <video id="videorender" controls preload="metadata"></video>
             <p class="tombol"><button class="utama" id="simpanrender">Simpan ke tab Video</button><button id="ulangrender">Upload zip lain</button></p>
             <p><small>Simpan memindahkan video ke bab itu dan menghapus zip-nya. Kalau belum oke, upload zip yang sudah diperbaiki.</small></p>
+          </div>
+          <div class="kotak" id="kartuperabot" hidden>
+            <h2>Perabot baru <small>setujui setelah menonton videonya</small></h2>
+            <div id="daftarperabot"></div>
+            <small id="pesanperabot" role="status"></small>
           </div>
           <div class="kotak" id="videobab" hidden></div>
           <div class="kotak">

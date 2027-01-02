@@ -385,3 +385,11 @@ button:not(:disabled):active{transform:translateY(1px)}
 #layarshort>div{display:flex;flex-direction:column;gap:8px;padding:8px}
 #layarshort button{align-self:flex-end}
 #layarshort video{display:block;max-width:90vw;max-height:80vh;min-width:240px;border-radius:10px}
+
+.folderproyek{display:grid;gap:6px;margin-top:10px;font-weight:600}
+.folderproyek small{font-weight:400}
+.aturentri{margin-top:10px;display:grid;gap:4px}
+.aturentri .tombol{flex-wrap:wrap;margin:0}
+.aturentri select{max-width:100%}
+.perabot{display:grid;gap:4px;margin-top:10px}
+.perabot .tombol{flex-wrap:wrap;margin:0}
