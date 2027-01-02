@@ -313,13 +313,13 @@ const HASIL = {
   kode: {
     format: '- Video potrait 1080x1920, 30 fps. JANGAN merender video: aplikasi saya yang merender. Kirim satu berkas ZIP berisi kodenya saja.\n- Isi ZIP hanya dua berkas: index.html dan satu berkas .wav. index.html berdiri sendiri (semua JavaScript, data, dan gaya ditulis di dalamnya; tanpa berkas lain, tanpa CDN, tanpa internet, tanpa font unduhan). Jangan pakai tipe Motion.\n- Kontrak perender (wajib persis): ada <canvas id="c" width="1080" height="1920">, dan window.__RENDER__ = {TOTAL: durasi dalam detik, FPS: 30, drawFrame(g, t)}. drawFrame menggambar satu frame utuh pada waktu t di context 2D g, langsung selesai (tanpa async), dan hasilnya hanya bergantung pada t: jangan pakai requestAnimationFrame, Date.now, atau Math.random tanpa benih.',
     suara: '- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diurutkan menurut nomornya) dan gabungkan menjadi satu .wav di ZIP, dengan jeda pembuka dan penutup, sehingga panjangnya sama dengan TOTAL. Cocokkan waktu tiap adegan dan gerak mulut dengannya (data gerak mulut ditulis di index.html). Kalau tidak ada berkas suara terlampir, minta dulu.',
-    efek: '- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code dan dicampur ke .wav itu, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.',
+    efek: '- WAJIB beri suara latar dan efek suara yang halus dan ringan sesuai konteks cerita, dibuat dengan code (tanpa berkas unduhan), lalu dicampur ke .wav itu.\n  - Suara latar lembut menurut tempat (ruangan: detak jam dan desis lampu gas; jalanan: angin, langkah, roda; gereja: gema dan lonceng jauh; lorong bawah tanah: tetesan air), berganti perlahan saat tempat berganti.\n  - Efek hanya saat aksinya terlihat dan tepat waktunya: pintu, langkah kaki, kertas, cangkir, kereta dan kuda, koin, dan sejenisnya.\n  - Bagian pembuka dan penutup tidak boleh sunyi: nada lembut atau lonceng halus yang memudar masuk di pembuka dan memudar keluar sesudah kalimat terakhir.\n  - Narasi dan dialog tetap paling jelas: suara latar sekitar -30 dBFS, efek paling keras -18 dBFS, dikecilkan saat ada ucapan, tanpa pecah atau desis yang mengganggu.',
     periksa: '- Sebelum mengirim, periksa cuplikan gambar tiap adegan lewat drawFrame: tidak tumpang tindih, kaki menapak di lantai atau anak tangga, huruf tidak mengecil, tidak ada galat, dan tiap adegan bisa dimengerti: tokohnya terlihat, aksinya jelas, tidak ada benda yang muncul tanpa sebab, dan tidak ada tokoh yang menimpa perabot (periksa juga saat tokoh sedang berjalan).',
   },
   video: {
     format: '- Video potrait 1080x1920, 30 fps. Hasil akhirnya satu berkas MP4 siap unggah yang sudah bersuara.\n- Render sendiri dengan HTML5 Canvas + ffmpeg (bukan tipe Motion, karena tipe itu tidak bisa memuat rekaman suara saya) dan gabungkan dengan suara saya.',
     suara: '- Suara narasi dan dialog jangan dibuat sendiri. Pakai berkas suara terlampir (Bagian 1, Bagian 2, dst. diputar berurutan menurut nomornya, mulai setelah pembuka) sebagai suara video, dan cocokkan waktu tiap adegan dan gerak mulut dengannya. Kalau tidak ada berkas suara terlampir, minta dulu sebelum merender.',
-    efek: '- Boleh menambahkan efek suara yang sesuai adegan (ketukan pintu, langkah kaki, detak jam, dan sebagainya) yang dibuat dengan code, dengan volume pelan supaya tidak menutupi atau mengganggu narasi.',
+    efek: '- WAJIB beri suara latar dan efek suara yang halus dan ringan sesuai konteks cerita, dibuat dengan code (tanpa berkas unduhan), lalu dicampur ke suara video.\n  - Suara latar lembut menurut tempat (ruangan: detak jam dan desis lampu gas; jalanan: angin, langkah, roda; gereja: gema dan lonceng jauh; lorong bawah tanah: tetesan air), berganti perlahan saat tempat berganti.\n  - Efek hanya saat aksinya terlihat dan tepat waktunya: pintu, langkah kaki, kertas, cangkir, kereta dan kuda, koin, dan sejenisnya.\n  - Bagian pembuka dan penutup tidak boleh sunyi: nada lembut atau lonceng halus yang memudar masuk di pembuka dan memudar keluar sesudah kalimat terakhir.\n  - Narasi dan dialog tetap paling jelas: suara latar sekitar -30 dBFS, efek paling keras -18 dBFS, dikecilkan saat ada ucapan, tanpa pecah atau desis yang mengganggu.',
     periksa: '- Sebelum merender video penuh, periksa cuplikan gambar tiap adegan: tidak tumpang tindih, kaki menapak di lantai atau anak tangga, huruf tidak mengecil, dan tiap adegan bisa dimengerti: tokohnya terlihat, aksinya jelas, tidak ada benda yang muncul tanpa sebab.',
   },
 };
@@ -774,9 +774,10 @@ function teksFolder(bab, h) {
   if (!folder) return '';
   return `\n\nFOLDER PROYEK: ${folder}
 - Sebelum mulai, baca README.md di folder itu dan ikuti urutan aturannya.
-- Pakai latar dan perabot yang tercatat di _global\\lokasi\\INDEKS.md, jangan digambar ulang.
+- Tokoh dan tempat yang sudah pernah tampil disalin dari bab terakhir yang memuatnya (${folder}\\Ch N\\index.html, N terbesar sebelum bab ini): kode tokoh lengkap (CHARS, rambut, janggut, pakaian) serta fungsi latar beserta helper dan PBR-nya. Jangan digambar ulang dan jangan diratakan, walau aturan gaya menyebut warna datar. Hanya yang benar-benar baru digambar khusus, dengan mutu yang sama.
+- Perabot berstatus Disetujui di _global\\lokasi\\INDEKS.md disalin utuh dan menang atas versi di bab lama.
 - Simpan hasil akhirnya ke ${folder}\\${bab}\\.
-- Kalau folder itu tidak bisa dibuka, katakan; jangan menebak isinya.${teksPerabot(folder, h)}`;
+- Kalau folder itu tidak bisa dibuka, katakan dan minta index.html bab terakhir dilampirkan; jangan menebak isinya.${teksPerabot(folder, h)}`;
 }
 
 function promptAnimasi(judul, h, bab) {
