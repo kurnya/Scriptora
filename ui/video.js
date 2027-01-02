@@ -284,8 +284,8 @@ for (const k of ['yt', 'tt']) $('#sudah' + k).onchange = async (e) => {
 };
 $('#pilihyoutube').onclick = () => pilihPlatform(false);
 // Teks biasa = lokasi video (bisa Ctrl+V manual); data untuk ekstensi diselipkan di bagian HTML.
-async function salinUnggah(tiktok, file, judul, desk, playlist = '') {
-  const data = {scriptora: 2, platform: tiktok ? 'tiktok' : 'youtube', file, judul, desk, playlist};
+async function salinUnggah(tiktok, file, judul, desk, playlist = '', thumbnail = '') {
+  const data = {scriptora: 2, platform: tiktok ? 'tiktok' : 'youtube', file, judul, desk, playlist, thumbnail};
   const kode = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))));
   const sebagai = (teks, type) => new Blob([teks], {type});
   try {
@@ -297,17 +297,24 @@ async function salinUnggah(tiktok, file, judul, desk, playlist = '') {
 // nama playlist YouTube dari volume bab, mis. "[SHORT] LOTM Volume 1 : Clown"; kosong kalau datanya kurang
 async function namaPlaylist(untuk, jenis, stem) {
   const singkat = (await invoke('info_proyek', {id: untuk})).deskripsi.desk_singkatan?.trim();
-  const vol = bar.get(stem)?.vol.match(/^Volume\s+(\d+)\s*:\s*(.+)$/i);
+  const vol = (bar.get(stem)?.vol || '').match(/^Volume\s+(\d+)\s*:\s*(.+)$/i);
   return singkat && vol ? `[${jenis}] ${singkat} Volume ${vol[1]} : ${vol[2].trim()}` : '';
 }
+
+function gantiNamaBerkas(jalur, nama) { return jalur.replace(/[^\\/]*$/, nama); }
 
 async function unggah(tiktok) {
   try {
     let jalur = await invoke('putar_video', {id, no: dipilih.no});
     if (jalur.includes('\\')) jalur = jalur.replaceAll('/', '\\'); // kotak "Pilih file" Windows menolak garis miring
+    let thumbnail = '';
+    if (!tiktok) {
+      const h = await invoke('buat_thumbnail', {id, no: dipilih.no, tegak: false});
+      thumbnail = gantiNamaBerkas(jalur, h.file);
+    }
     teksDi('#ketunggah', await salinUnggah(tiktok, jalur,
       tiktok ? '' : $('#judulvideo').value, $(tiktok ? '#tiktok' : '#desk').value,
-      tiktok ? '' : await namaPlaylist(id, 'Audio Book', dipilih.bab[0])));
+      tiktok ? '' : await namaPlaylist(id, 'Audio Book', dipilih.stems?.[0] || ''), thumbnail));
     await invoke('buka_unggah', {tiktok});
     // langsung ditandai; kalau batal diunggah, hilangkan centangnya sendiri
     const c = $(tiktok ? '#sudahtt' : '#sudahyt');

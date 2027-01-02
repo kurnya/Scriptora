@@ -51,6 +51,7 @@ const KOLOM = {
 
 // salinan bisa ditulis siapa saja, jadi hanya video di folder "video" proyek yang boleh dilampirkan
 const videoScriptora = (jalur) => typeof jalur === 'string' && /[\\/]video[\\/].+\.mp4$/i.test(jalur) && !/[\\/]\.\.[\\/]/.test(jalur);
+const thumbnailScriptora = (jalur) => typeof jalur === 'string' && /[\\/]video[\\/].+\.(?:jpe?g|png)$/i.test(jalur) && !/[\\/]\.\.[\\/]/.test(jalur);
 
 // potongan ganjil = hashtag
 const pecahTagar = (teks) => teks.split(/(#[\p{L}\p{M}\p{N}_]+)/u);
@@ -98,8 +99,9 @@ async function pilihPlaylist(cdp, nama) {
       await new Promise((r) => setTimeout(r, 500));
     }
   };
-  const pemicu = `document.querySelector('ytcp-video-metadata-playlists ytcp-dropdown-trigger, ytcp-video-metadata-playlists [role=button]')`;
-  const tombolSelesai = `document.querySelector('ytcp-playlist-dialog .done-button, ytcp-playlist-dialog #done-button')`;
+  const pemicu = `document.querySelector('ytcp-video-metadata-playlists ytcp-dropdown-trigger, ytcp-video-metadata-playlists [role=button], ytcp-video-metadata-playlists button')`;
+  const dialog = `document.querySelector('ytcp-playlist-dialog, tp-yt-paper-dialog[aria-label*="playlist" i], [role=dialog]')`;
+  const tombolSelesai = `${dialog}?.querySelector('.done-button, #done-button, [aria-label*="done" i], [aria-label*="selesai" i]')`;
   let selesai;
   // klik pertama bisa cuma menutup saran hashtag yang masih terbuka, jadi dicoba lagi
   for (let i = 0; i < 3 && !selesai; i++) {
@@ -109,9 +111,15 @@ async function pilihPlaylist(cdp, nama) {
     selesai = await titik(tombolSelesai, 8);
   }
   if (!selesai) return 'daftar playlist tidak terbuka';
-  const butir = await titik(`[...document.querySelectorAll('ytcp-playlist-dialog *')].findLast((x) => (${rapiNama})(x.innerText || '') === ${JSON.stringify(rapiNama(nama))})`);
+  const butir = await titik(`(() => {
+    const akar = ${dialog};
+    if (!akar) return null;
+    const namaRapi = ${JSON.stringify(rapiNama(nama))};
+    const semua = [...akar.querySelectorAll('[role=option], [role=checkbox], tp-yt-paper-item, ytcp-checkbox-lit, li, *')];
+    return [...semua].reverse().find((x) => (${rapiNama})(x.innerText || '') === namaRapi) || null;
+  })()`);
   let terlihat = '';
-  if (!butir) terlihat = await nilai(`(document.querySelector('ytcp-playlist-dialog')?.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, 12).join(' | ')`);
+  if (!butir) terlihat = await nilai(`(${dialog}?.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, 12).join(' | ')`);
   else if (!butir.dicentang) await klik(cdp, butir.x, butir.y);
   const tutup = await titik(tombolSelesai, 4);
   if (tutup) await klik(cdp, tutup.x, tutup.y);
@@ -188,6 +196,7 @@ async function ketikTagar(cdp, platform, kolom, teks) {
 
 async function unggah(data, tabId) {
   if (!videoScriptora(data.file) || !KOLOM[data.platform]) throw new Error('Data dari Scriptora tidak dikenal.');
+  if (data.thumbnail && !thumbnailScriptora(data.thumbnail)) throw new Error('Thumbnail dari Scriptora tidak dikenal.');
   if (!await chrome.extension.isAllowedFileSchemeAccess()) {
     throw new Error('Nyalakan dulu "Allow access to file URLs" di chrome://extensions, bagian Details ekstensi Scriptora.');
   }
@@ -206,9 +215,15 @@ async function unggah(data, tabId) {
       }
     };
     lapor('memasang video');
-    const berkas = await cari(`document.querySelector('input[type=file]')`, 120);
+    const berkas = await cari(`document.querySelector('input[type=file]:not([accept*="image" i])') || document.querySelector('input[type=file]')`, 120);
     if (!berkas) throw new Error('Tempat unggah tidak ditemukan di halaman.');
     await cdp('DOM.setFileInputFiles', {files: [data.file], objectId: berkas});
+    if (data.platform === 'youtube' && data.thumbnail) {
+      lapor('memasang thumbnail');
+      const sampul = await cari(`([...document.querySelectorAll('input[type=file]')].find((x) => /image\\//i.test(x.accept) || /\\.(?:jpe?g|png)/i.test(x.accept)))`, 120);
+      if (!sampul) throw new Error('Video terpasang, tetapi tempat unggah thumbnail tidak ditemukan. Pastikan akun YouTube boleh memakai thumbnail kustom.');
+      await cdp('DOM.setFileInputFiles', {files: [data.thumbnail], objectId: sampul});
+    }
     let pertama = true;
     const lewat = [];
     for (const [pilih, ambil] of KOLOM[data.platform]) {
@@ -260,4 +275,4 @@ if (globalThis.chrome?.downloads) {
     return true; // sarankan() dipanggil belakangan
   });
 }
-if (typeof module !== 'undefined') module.exports = Object.assign(tujuan, {pilihTab, kabar, videoScriptora, videoShort, pecahTagar, rapiNama, batasi});
+if (typeof module !== 'undefined') module.exports = Object.assign(tujuan, {pilihTab, kabar, videoScriptora, thumbnailScriptora, videoShort, pecahTagar, rapiNama, batasi});
